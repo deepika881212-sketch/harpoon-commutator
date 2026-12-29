@@ -282,11 +282,11 @@
   }
 
   class Target {
-    constructor(width, wave) {
+    constructor(width, baseSpeed = 55) {
       this.radius = 18 + Math.random() * 8;
       this.x = this.radius + Math.random() * (width - this.radius * 2);
       this.y = -this.radius;
-      this.vy = 55 + wave * 10 + Math.random() * 35;
+      this.vy = baseSpeed + Math.random() * 35;
       this.vx = (Math.random() - 0.5) * 45;
       this.polarity = Math.random() < 0.5 ? POLARITY.CYAN : POLARITY.AMBER;
       this.alive = true;
@@ -460,12 +460,12 @@
   }
 
   class CableHazard {
-    constructor(width, wave) {
+    constructor(width, baseSpeed = 75) {
       this.radius = 15;
       const fromLeft = Math.random() < 0.5;
       this.x = fromLeft ? -this.radius : width + this.radius;
       this.y = 140 + Math.random() * 210;
-      const speed = 75 + wave * 12 + Math.random() * 30;
+      const speed = baseSpeed + Math.random() * 30;
       this.vx = fromLeft ? speed : -speed;
       this.bobPhase = Math.random() * Math.PI * 2;
       this.baseY = this.y;
@@ -511,12 +511,12 @@
   }
 
   class SpotlightHazard {
-    constructor(x, boundsWidth) {
+    constructor(x, boundsWidth, speed = 0.9) {
       this.originX = x;
       this.originY = 16;
       this.boundsWidth = boundsWidth;
       this.phase = Math.random() * Math.PI * 2;
-      this.speed = 0.9 + Math.random() * 0.4;
+      this.speed = speed;
       this.beamHalfWidth = 38;
       this.targetX = x;
       this.cooldown = 0;
@@ -617,15 +617,18 @@
       };
       this.dpr = 1;
       this.input = new InputHandler(canvas);
+      this.levels = window.HARPOON_LEVELS || [];
+      this.levelIndex = 0;
+      this.currentLevel = this.levels[0];
       this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
       this.targets = [];
-      this.stations = this.createStations();
-      this.nodes = this.createNodes();
+      this.stations = [];
+      this.nodes = [];
       this.connections = [];
       this.hazards = [];
-      this.spotlights = [new SpotlightHazard(this.arena.width * 0.5, this.arena.width)];
-      this.requiredPairs = [["S1", "S2"], ["S2", "S3"]];
+      this.spotlights = [];
+      this.requiredPairs = [];
       this.completedPairs = new Set();
       this.selectedStation = null;
       this.particles = [];
@@ -707,7 +710,7 @@
       ui.startBtn.addEventListener("click", () => this.startNewGame());
       ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
       ui.restartPauseBtn.addEventListener("click", () => this.startNewGame());
-      ui.restartBtn.addEventListener("click", () => this.startNewGame());
+      ui.restartBtn.addEventListener("click", () => this.retryLevel());
       ui.victoryRestartBtn.addEventListener("click", () => this.startNewGame());
       window.addEventListener("resize", () => this.resizeCanvas());
 
@@ -746,28 +749,54 @@
       });
     }
 
-    startNewGame() {
-      this.player = new Player(this.arena.width, this.arena.height);
-      this.harpoon = null;
-      this.targets = [];
-      this.stations = this.createStations();
-      this.nodes = this.createNodes();
+    loadLevel(index) {
+      this.levelIndex = clamp(index, 0, Math.max(0, this.levels.length - 1));
+      const cfg = this.levels[this.levelIndex];
+      this.currentLevel = cfg;
+      this.wave = cfg.level;
+      this.stations = cfg.stations.map(
+        (s) => new Station(s.id, this.arena.width * s.xRatio, s.y, s.polarity)
+      );
+      this.nodes = cfg.nodes.map(
+        (n) => new RelayNode(n.id, this.arena.width * n.xRatio, n.y, n.polarity)
+      );
+      this.spotlights = cfg.spotlights.map(
+        (sp) => new SpotlightHazard(this.arena.width * sp.xRatio, this.arena.width, sp.speed)
+      );
+      this.requiredPairs = cfg.requiredPairs;
+      this.completedPairs = new Set();
       this.connections = [];
       this.hazards = [];
-      this.spotlights = [new SpotlightHazard(this.arena.width * 0.5, this.arena.width)];
-      this.requiredPairs = [["S1", "S2"], ["S2", "S3"]];
-      this.completedPairs = new Set();
+      this.targets = [];
+      this.harpoon = null;
       this.selectedStation = null;
+      this.spawnTimer = 0.6;
+      this.hazardTimer = cfg.hazardInterval;
+    }
+
+    startNewGame() {
+      this.player = new Player(this.arena.width, this.arena.height);
       this.particles = [];
       this.floatingTexts = [];
       this.shakeTime = 0;
       this.failureReason = "Hull integrity lost.";
       this.score = 0;
-      this.wave = 1;
       this.hull = 3;
       this.charge = 0;
-      this.spawnTimer = 0.6;
-      this.hazardTimer = 3.5;
+      this.loadLevel(0);
+      this.setState(GAME_STATE.PLAYING);
+      this.syncUI();
+    }
+
+    retryLevel() {
+      this.player = new Player(this.arena.width, this.arena.height);
+      this.particles = [];
+      this.floatingTexts = [];
+      this.shakeTime = 0;
+      this.failureReason = "Hull integrity lost.";
+      this.hull = 3;
+      this.charge = 0;
+      this.loadLevel(this.levelIndex);
       this.setState(GAME_STATE.PLAYING);
       this.syncUI();
     }
@@ -856,14 +885,14 @@
 
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.targets.push(new Target(this.arena.width, this.wave));
-        this.spawnTimer = Math.max(0.45, 1.5 - this.wave * 0.08);
+        this.targets.push(new Target(this.arena.width, this.currentLevel.targetSpeed));
+        this.spawnTimer = this.currentLevel.spawnInterval;
       }
 
       this.hazardTimer -= dt;
       if (this.hazardTimer <= 0) {
-        this.hazards.push(new CableHazard(this.arena.width, this.wave));
-        this.hazardTimer = Math.max(2.2, 5.2 - this.wave * 0.45);
+        this.hazards.push(new CableHazard(this.arena.width, this.currentLevel.hazardSpeed));
+        this.hazardTimer = this.currentLevel.hazardInterval;
       }
 
       if (this.harpoon) {
@@ -939,15 +968,20 @@
               this.selectedStation = null;
 
               if (this.completedPairs.size >= this.requiredPairs.length) {
-                this.wave += 1;
                 this.score += 300;
-                this.completedPairs.clear();
-                this.addFloatingText(this.arena.width / 2, this.arena.height / 2 - 40, `WAVE ${this.wave} UNLOCKED!`, "#ffffff");
-                if (this.wave > 3 || this.score >= VICTORY_SCORE) {
+                const nextIndex = this.levelIndex + 1;
+                if (nextIndex >= this.levels.length) {
                   this.syncUI();
                   this.setState(GAME_STATE.VICTORY);
                   break;
                 }
+                this.loadLevel(nextIndex);
+                this.addFloatingText(
+                  this.arena.width / 2,
+                  this.arena.height / 2 - 40,
+                  `LEVEL ${this.wave}: ${this.currentLevel.name.toUpperCase()}`,
+                  "#ffffff"
+                );
               }
 
               this.syncUI();
