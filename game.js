@@ -232,14 +232,19 @@
       this.radius = 6;
     }
 
-    update(dt, player, boundsWidth, boundsHeight) {
+    update(dt, player, boundsWidth, boundsHeight, padding = 16) {
       this.originX = player.x;
       this.originY = player.y;
 
       if (!this.returning) {
         this.x += this.vx * dt;
         this.y += this.vy * dt;
-        if (this.x < 0 || this.x > boundsWidth || this.y < 0 || this.y > boundsHeight) {
+        if (
+          this.x < padding ||
+          this.x > boundsWidth - padding ||
+          this.y < padding ||
+          this.y > boundsHeight - padding
+        ) {
           this.returning = true;
         }
       } else {
@@ -285,12 +290,14 @@
       this.alive = true;
     }
 
-    update(dt, boundsWidth) {
+    update(dt, boundsWidth, padding = 16) {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
-      if (this.x < this.radius || this.x > boundsWidth - this.radius) {
+      const minX = padding + this.radius;
+      const maxX = boundsWidth - padding - this.radius;
+      if (this.x < minX || this.x > maxX) {
         this.vx *= -1;
-        this.x = Math.max(this.radius, Math.min(boundsWidth - this.radius, this.x));
+        this.x = clamp(this.x, minX, maxX);
       }
     }
 
