@@ -74,7 +74,34 @@
           <button id="restartBtn" class="btn btn-primary" type="button">Play Again</button>
         </div>
       </section>
+
+      <section id="victoryScreen" class="overlay" aria-label="Victory">
+        <div class="panel">
+          <p class="eyebrow">ABYSS STABILIZED</p>
+          <h2>Mission Complete</h2>
+          <p class="subtitle">All commutator waves cleared.</p>
+          <p class="final-score">Final Score: <span id="victoryScoreValue">0</span></p>
+          <p class="final-wave">Reached Wave: <span id="victoryWaveValue">1</span></p>
+          <button id="victoryRestartBtn" class="btn btn-primary" type="button">Play Again</button>
+        </div>
+      </section>
     </main>
+
+    <nav class="touch-controls" aria-label="Touch Controls">
+      <div class="touch-group">
+        <button id="btnLeft" class="touch-btn touch-dir" type="button" aria-label="Move Left">◀</button>
+        <button id="btnRight" class="touch-btn touch-dir" type="button" aria-label="Move Right">▶</button>
+      </div>
+      <div class="touch-group">
+        <button id="btnFire" class="touch-btn touch-action" type="button">FIRE</button>
+        <button id="btnSwitch" class="touch-btn touch-action" type="button">POLARITY</button>
+        <button id="btnSurge" class="touch-btn touch-action" type="button">SURGE</button>
+      </div>
+      <div class="touch-group">
+        <button id="btnPause" class="touch-btn touch-util" type="button">PAUSE</button>
+        <button id="btnTouchRestart" class="touch-btn touch-util" type="button">RESTART</button>
+      </div>
+    </nav>
   </div>
 
   <script src="game.js"></script>

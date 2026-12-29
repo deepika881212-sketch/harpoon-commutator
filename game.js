@@ -13,12 +13,23 @@
     startScreen: document.getElementById("startScreen"),
     pauseScreen: document.getElementById("pauseScreen"),
     gameOverScreen: document.getElementById("gameOverScreen"),
+    victoryScreen: document.getElementById("victoryScreen"),
     finalScore: document.getElementById("finalScoreValue"),
     finalWave: document.getElementById("finalWaveValue"),
+    victoryScore: document.getElementById("victoryScoreValue"),
+    victoryWave: document.getElementById("victoryWaveValue"),
     startBtn: document.getElementById("startBtn"),
     resumeBtn: document.getElementById("resumeBtn"),
     restartPauseBtn: document.getElementById("restartPauseBtn"),
     restartBtn: document.getElementById("restartBtn"),
+    victoryRestartBtn: document.getElementById("victoryRestartBtn"),
+    btnLeft: document.getElementById("btnLeft"),
+    btnRight: document.getElementById("btnRight"),
+    btnFire: document.getElementById("btnFire"),
+    btnSwitch: document.getElementById("btnSwitch"),
+    btnSurge: document.getElementById("btnSurge"),
+    btnPause: document.getElementById("btnPause"),
+    btnTouchRestart: document.getElementById("btnTouchRestart"),
   };
 
   const LOGICAL_WIDTH = 960;
@@ -40,7 +51,10 @@
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY",
   };
+
+  const VICTORY_SCORE = 2400;
 
   const PREVENT_SCROLL_KEYS = new Set([
     "Space",
@@ -55,6 +69,8 @@
   class InputHandler {
     constructor(targetCanvas) {
       this.keys = new Set();
+      this.touchLeft = false;
+      this.touchRight = false;
       this.mouse = { x: LOGICAL_WIDTH / 2, y: LOGICAL_HEIGHT / 2 };
       this.onFire = null;
       this.onSwitchPolarity = null;
@@ -81,11 +97,11 @@
       });
 
       window.addEventListener("blur", () => {
-        this.keys.clear();
+        this.clearAll();
       });
 
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) this.keys.clear();
+        if (document.hidden) this.clearAll();
       });
 
       targetCanvas.addEventListener("mousemove", (e) => {
@@ -104,9 +120,15 @@
       targetCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
     }
 
+    clearAll() {
+      this.keys.clear();
+      this.touchLeft = false;
+      this.touchRight = false;
+    }
+
     getMoveAxis() {
-      const left = this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0;
-      const right = this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0;
+      const left = this.keys.has("KeyA") || this.keys.has("ArrowLeft") || this.touchLeft ? 1 : 0;
+      const right = this.keys.has("KeyD") || this.keys.has("ArrowRight") || this.touchRight ? 1 : 0;
       return right - left;
     }
   }
@@ -379,7 +401,42 @@
       ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
       ui.restartPauseBtn.addEventListener("click", () => this.startNewGame());
       ui.restartBtn.addEventListener("click", () => this.startNewGame());
+      ui.victoryRestartBtn.addEventListener("click", () => this.startNewGame());
       window.addEventListener("resize", () => this.resizeCanvas());
+
+      const bindHold = (el, onDown, onUp) => {
+        el.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          onDown();
+        });
+        el.addEventListener("pointerup", onUp);
+        el.addEventListener("pointercancel", onUp);
+        el.addEventListener("pointerleave", onUp);
+      };
+
+      bindHold(ui.btnLeft, () => { this.input.touchLeft = true; }, () => { this.input.touchLeft = false; });
+      bindHold(ui.btnRight, () => { this.input.touchRight = true; }, () => { this.input.touchRight = false; });
+
+      ui.btnFire.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (this.input.onFire) this.input.onFire();
+      });
+      ui.btnSwitch.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (this.input.onSwitchPolarity) this.input.onSwitchPolarity();
+      });
+      ui.btnSurge.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (this.input.onSurge) this.input.onSurge();
+      });
+      ui.btnPause.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (this.input.onTogglePause) this.input.onTogglePause();
+      });
+      ui.btnTouchRestart.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.startNewGame();
+      });
     }
 
     startNewGame() {
@@ -398,9 +455,11 @@
 
     setState(nextState) {
       this.state = nextState;
+      this.input.clearAll();
       ui.startScreen.classList.toggle("active", nextState === GAME_STATE.MENU);
       ui.pauseScreen.classList.toggle("active", nextState === GAME_STATE.PAUSED);
       ui.gameOverScreen.classList.toggle("active", nextState === GAME_STATE.GAME_OVER);
+      ui.victoryScreen.classList.toggle("active", nextState === GAME_STATE.VICTORY);
     }
 
     triggerSurge() {
@@ -431,6 +490,8 @@
       ui.chargeFill.style.width = `${Math.min(100, this.charge)}%`;
       ui.finalScore.textContent = String(this.score);
       ui.finalWave.textContent = String(this.wave);
+      ui.victoryScore.textContent = String(this.score);
+      ui.victoryWave.textContent = String(this.wave);
     }
 
     update(dt) {
@@ -476,6 +537,9 @@
             this.wave = Math.floor(this.score / 800) + 1;
             this.spawnBurst(target.x, target.y, COLORS[target.polarity], matched ? 14 : 6);
             this.syncUI();
+            if (this.score >= VICTORY_SCORE) {
+              this.setState(GAME_STATE.VICTORY);
+            }
           }
         }
 
