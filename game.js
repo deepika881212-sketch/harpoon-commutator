@@ -1162,7 +1162,10 @@
     }
 
     loop(timestamp) {
-      const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000 || 0);
+      if (this.lastTime === 0) {
+        this.lastTime = timestamp;
+      }
+      const dt = Math.min(0.05, Math.max(0, (timestamp - this.lastTime) / 1000));
       this.lastTime = timestamp;
       this.update(dt);
       this.render();
