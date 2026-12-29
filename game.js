@@ -33,6 +33,8 @@
     toggleTouchBtn: document.getElementById("toggleTouchBtn"),
     toggleShakeBtn: document.getElementById("toggleShakeBtn"),
     toggleObjectivesBtn: document.getElementById("toggleObjectivesBtn"),
+    toggleMuteBtn: document.getElementById("toggleMuteBtn"),
+    volumeSlider: document.getElementById("volumeSlider"),
     levelBtns: document.querySelectorAll(".btn-level"),
     touchControls: document.querySelector(".touch-controls"),
     resumeBtn: document.getElementById("resumeBtn"),
@@ -76,6 +78,74 @@
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+  }
+
+  class SoundManager {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.volume = 0.6;
+    }
+
+    ensureContext() {
+      if (this.muted) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        try {
+          this.ctx = new AudioCtx();
+        } catch {
+          return null;
+        }
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    playTone(freq, duration = 0.12, type = "sine", endFreq = null) {
+      try {
+        const ctx = this.ensureContext();
+        if (!ctx || this.volume <= 0) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(this.volume * 0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch {
+        // Ignore audio errors so gameplay always continues smoothly
+      }
+    }
+
+    playFire() {
+      this.playTone(520, 0.1, "triangle", 240);
+    }
+
+    playHit(matched) {
+      this.playTone(matched ? 660 : 420, 0.12, "sine", matched ? 880 : 320);
+    }
+
+    playLink() {
+      this.playTone(523.25, 0.14, "sine", 783.99);
+    }
+
+    playError() {
+      this.playTone(170, 0.18, "sawtooth", 110);
+    }
+
+    playSurge() {
+      this.playTone(330, 0.28, "triangle", 880);
+    }
   }
 
   function validateConnection(endpointA, endpointB, harpoonPolarity, existingConnections, requiredPairs) {
@@ -698,6 +768,7 @@
         floorY: LOGICAL_HEIGHT - 22,
       };
       this.dpr = 1;
+      this.sound = new SoundManager();
       this.input = new InputHandler(canvas);
       this.levels = window.HARPOON_LEVELS || [];
       this.selectedLevelIndex = 0;
@@ -761,8 +832,16 @@
     bindEvents() {
       this.input.onFire = () => {
         if (this.state !== GAME_STATE.PLAYING) return;
-
-      this.levelTimer -= dt;
+        if (!this.harpoon) {
+          this.harpoon = new Harpoon(
+            this.player.x,
+            this.player.y,
+            this.player.angle,
+            this.player.polarity
+          );
+          this.sound.playFire();
+        }
+      };
       if (this.levelTimer <= 0) {
         this.levelTimer = 0;
         this.failureReason = "Time expired before completing objectives!";
@@ -858,6 +937,16 @@
         if (ui.objectivesHudItem) {
           ui.objectivesHudItem.classList.toggle("hidden", !this.objectivesVisible);
         }
+      });
+
+      ui.toggleMuteBtn.addEventListener("click", () => {
+        this.sound.muted = !this.sound.muted;
+        ui.toggleMuteBtn.textContent = this.sound.muted ? "MUTED" : "ON";
+      });
+
+      ui.volumeSlider.addEventListener("input", (e) => {
+        const val = clamp(Number(e.target.value) / 100, 0, 1);
+        this.sound.volume = Number.isFinite(val) ? val : 0.6;
       });
 
       ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
@@ -991,6 +1080,7 @@
     triggerSurge() {
       this.charge = 0;
       this.shakeTime = 0.28;
+      this.sound.playSurge();
       this.addFloatingText(this.arena.width / 2, this.arena.height / 2, "COMMUTATOR SURGE!", "#ffffff");
       for (const t of this.targets) {
         this.score += 150;
@@ -1141,6 +1231,7 @@
               );
               if (!validation.valid) {
                 this.shakeTime = 0.12;
+                this.sound.playError();
                 this.spawnBurst(endpoint.x, endpoint.y, COLORS.DANGER, 8);
                 this.addShockwave(endpoint.x, endpoint.y, COLORS.DANGER, 48);
                 this.addFloatingText(endpoint.x, endpoint.y - 28, validation.reason, COLORS.DANGER);
@@ -1154,6 +1245,7 @@
 
               this.score += bonus;
               this.charge = Math.min(100, this.charge + (validation.isRequired ? 25 : 15));
+              this.sound.playLink();
               this.spawnBurst(endpoint.x, endpoint.y, COLORS[this.harpoon.polarity], 12);
               this.addShockwave(
                 endpoint.x,
@@ -1268,6 +1360,7 @@
             const pts = matched ? 120 : 40;
             this.score += pts;
             this.charge = Math.min(100, this.charge + (matched ? 25 : 8));
+            this.sound.playHit(matched);
             this.wave = Math.floor(this.score / 800) + 1;
             this.spawnBurst(target.x, target.y, COLORS[target.polarity], matched ? 14 : 6);
             this.addFloatingText(
