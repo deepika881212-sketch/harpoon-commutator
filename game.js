@@ -56,6 +56,10 @@
 
   const VICTORY_SCORE = 2400;
 
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
   const PREVENT_SCROLL_KEYS = new Set([
     "Space",
     "ArrowUp",
@@ -106,10 +110,15 @@
 
       targetCanvas.addEventListener("mousemove", (e) => {
         const rect = targetCanvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
         const scaleX = LOGICAL_WIDTH / rect.width;
         const scaleY = LOGICAL_HEIGHT / rect.height;
-        this.mouse.x = (e.clientX - rect.left) * scaleX;
-        this.mouse.y = (e.clientY - rect.top) * scaleY;
+        const mx = (e.clientX - rect.left) * scaleX;
+        const my = (e.clientY - rect.top) * scaleY;
+        if (Number.isFinite(mx) && Number.isFinite(my)) {
+          this.mouse.x = clamp(mx, 0, LOGICAL_WIDTH);
+          this.mouse.y = clamp(my, 0, LOGICAL_HEIGHT);
+        }
       });
 
       targetCanvas.addEventListener("mousedown", (e) => {
@@ -378,6 +387,32 @@
     }
   }
 
+  class FloatingText {
+    constructor(x, y, text, color) {
+      this.x = x;
+      this.y = y;
+      this.text = text;
+      this.color = color;
+      this.life = 0.85;
+      this.maxLife = 0.85;
+    }
+
+    update(dt) {
+      this.y -= 36 * dt;
+      this.life -= dt;
+    }
+
+    draw(ctx) {
+      ctx.save();
+      ctx.globalAlpha = clamp(this.life / this.maxLife, 0, 1);
+      ctx.fillStyle = this.color;
+      ctx.font = "bold 14px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(this.text, this.x, this.y);
+      ctx.restore();
+    }
+  }
+
   class Particle {
     constructor(x, y, color) {
       this.x = x;
@@ -426,6 +461,8 @@
       this.connections = [];
       this.selectedStation = null;
       this.particles = [];
+      this.floatingTexts = [];
+      this.shakeTime = 0;
       this.score = 0;
       this.wave = 1;
       this.hull = 3;
@@ -476,11 +513,16 @@
       this.input.onSwitchPolarity = () => {
         if (this.state !== GAME_STATE.PLAYING) return;
         this.player.togglePolarity();
+        this.addFloatingText(this.player.x, this.player.y - 26, this.player.polarity, COLORS[this.player.polarity]);
         this.syncUI();
       };
 
       this.input.onSurge = () => {
-        if (this.state !== GAME_STATE.PLAYING || this.charge < 100) return;
+        if (this.state !== GAME_STATE.PLAYING) return;
+        if (this.charge < 100) {
+          this.addFloatingText(this.player.x, this.player.y - 26, "NEED 100% CHARGE", "#94a3b8");
+          return;
+        }
         this.triggerSurge();
       };
 
@@ -542,6 +584,8 @@
       this.connections = [];
       this.selectedStation = null;
       this.particles = [];
+      this.floatingTexts = [];
+      this.shakeTime = 0;
       this.score = 0;
       this.wave = 1;
       this.hull = 3;
@@ -571,6 +615,8 @@
 
     triggerSurge() {
       this.charge = 0;
+      this.shakeTime = 0.28;
+      this.addFloatingText(this.arena.width / 2, this.arena.height / 2, "COMMUTATOR SURGE!", "#ffffff");
       for (const t of this.targets) {
         this.score += 150;
         this.spawnBurst(t.x, t.y, COLORS[t.polarity], 14);
@@ -578,6 +624,10 @@
       this.targets = [];
       this.wave = Math.floor(this.score / 800) + 1;
       this.syncUI();
+    }
+
+    addFloatingText(x, y, text, color) {
+      this.floatingTexts.push(new FloatingText(x, y, text, color));
     }
 
     spawnBurst(x, y, color, count = 10) {
@@ -632,8 +682,10 @@
               this.harpoon.returning = true;
               if (!this.selectedStation) {
                 this.selectedStation = station;
+                this.addFloatingText(station.x, station.y - 28, "LINK ORIGIN", "#ffffff");
               } else if (this.selectedStation === station) {
                 station.polarity = station.polarity === POLARITY.CYAN ? POLARITY.AMBER : POLARITY.CYAN;
+                this.addFloatingText(station.x, station.y - 28, station.polarity, COLORS[station.polarity]);
                 this.selectedStation = null;
               } else {
                 this.connections.push(new Connection(this.selectedStation, station, this.harpoon.polarity));
@@ -641,6 +693,7 @@
                 this.charge = Math.min(100, this.charge + 15);
                 this.wave = Math.floor(this.score / 800) + 1;
                 this.spawnBurst(station.x, station.y, COLORS[this.harpoon.polarity], 12);
+                this.addFloatingText(station.x, station.y - 28, "+80 LINKED!", COLORS[this.harpoon.polarity]);
                 this.selectedStation = null;
                 this.syncUI();
                 if (this.score >= VICTORY_SCORE) {
@@ -671,10 +724,17 @@
             this.harpoon.returning = true;
 
             const matched = this.harpoon.polarity === target.polarity;
-            this.score += matched ? 120 : 40;
+            const pts = matched ? 120 : 40;
+            this.score += pts;
             this.charge = Math.min(100, this.charge + (matched ? 25 : 8));
             this.wave = Math.floor(this.score / 800) + 1;
             this.spawnBurst(target.x, target.y, COLORS[target.polarity], matched ? 14 : 6);
+            this.addFloatingText(
+              target.x,
+              target.y - 14,
+              matched ? `+${pts} MATCH!` : `+${pts}`,
+              COLORS[target.polarity]
+            );
             this.syncUI();
             if (this.score >= VICTORY_SCORE) {
               this.setState(GAME_STATE.VICTORY);
@@ -702,7 +762,9 @@
         if (target.y - target.radius > this.arena.floorY) {
           target.alive = false;
           this.hull -= 1;
+          this.shakeTime = 0.22;
           this.spawnBurst(target.x, this.arena.floorY - 6, COLORS.DANGER, 10);
+          this.addFloatingText(target.x, this.arena.floorY - 18, "HULL -1", COLORS.DANGER);
           this.syncUI();
           if (this.hull <= 0) {
             this.setState(GAME_STATE.GAME_OVER);
@@ -713,6 +775,9 @@
       this.targets = this.targets.filter((t) => t.alive);
       for (const p of this.particles) p.update(dt);
       this.particles = this.particles.filter((p) => p.life > 0);
+      for (const ft of this.floatingTexts) ft.update(dt);
+      this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
     }
 
     renderArena() {
@@ -825,7 +890,9 @@
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+      const shakeX = this.shakeTime > 0 ? (Math.random() - 0.5) * 6 : 0;
+      const shakeY = this.shakeTime > 0 ? (Math.random() - 0.5) * 6 : 0;
+      ctx.setTransform(scaleX, 0, 0, scaleY, shakeX * scaleX, shakeY * scaleY);
 
       this.renderArena();
 
@@ -837,6 +904,7 @@
       if (this.harpoon) this.harpoon.draw(ctx);
       this.player.draw(ctx);
       for (const p of this.particles) p.draw(ctx);
+      for (const ft of this.floatingTexts) ft.draw(ctx);
     }
 
     loop(timestamp) {
