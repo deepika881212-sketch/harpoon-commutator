@@ -10,6 +10,7 @@
     hull: document.getElementById("hullValue"),
     polarity: document.getElementById("polarityValue"),
     objectives: document.getElementById("objectivesValue"),
+    timer: document.getElementById("timerValue"),
     chargeFill: document.getElementById("chargeFill"),
     startScreen: document.getElementById("startScreen"),
     pauseScreen: document.getElementById("pauseScreen"),
@@ -678,6 +679,7 @@
       this.charge = 0;
       this.spawnTimer = 0;
       this.hazardTimer = 3.5;
+      this.levelTimer = 45;
       this.lastTime = 0;
       this.envTime = 0;
       this.ambientMotes = Array.from({ length: 36 }, () => ({
@@ -710,6 +712,16 @@
     bindEvents() {
       this.input.onFire = () => {
         if (this.state !== GAME_STATE.PLAYING) return;
+
+      this.levelTimer -= dt;
+      if (this.levelTimer <= 0) {
+        this.levelTimer = 0;
+        this.failureReason = "Time expired before completing objectives!";
+        this.syncUI();
+        this.setState(GAME_STATE.GAME_OVER);
+        return;
+      }
+      this.syncUI();
         if (!this.harpoon) {
           this.harpoon = new Harpoon(
             this.player.x,
@@ -722,6 +734,16 @@
 
       this.input.onSwitchPolarity = () => {
         if (this.state !== GAME_STATE.PLAYING) return;
+
+      this.levelTimer -= dt;
+      if (this.levelTimer <= 0) {
+        this.levelTimer = 0;
+        this.failureReason = "Time expired before completing objectives!";
+        this.syncUI();
+        this.setState(GAME_STATE.GAME_OVER);
+        return;
+      }
+      this.syncUI();
         this.player.togglePolarity();
         this.addFloatingText(this.player.x, this.player.y - 26, this.player.polarity, COLORS[this.player.polarity]);
         this.syncUI();
@@ -729,6 +751,16 @@
 
       this.input.onSurge = () => {
         if (this.state !== GAME_STATE.PLAYING) return;
+
+      this.levelTimer -= dt;
+      if (this.levelTimer <= 0) {
+        this.levelTimer = 0;
+        this.failureReason = "Time expired before completing objectives!";
+        this.syncUI();
+        this.setState(GAME_STATE.GAME_OVER);
+        return;
+      }
+      this.syncUI();
         if (this.charge < 100) {
           this.addFloatingText(this.player.x, this.player.y - 26, "NEED 100% CHARGE", "#94a3b8");
           return;
@@ -809,6 +841,7 @@
       this.selectedStation = null;
       this.spawnTimer = 0.6;
       this.hazardTimer = cfg.hazardInterval;
+      this.levelTimer = cfg.timeLimit || 45;
     }
 
     startNewGame() {
@@ -897,6 +930,11 @@
         this.player.polarity === POLARITY.CYAN ? "polarity-cyan" : "polarity-amber"
       }`;
       ui.objectives.textContent = `${this.completedPairs.size} / ${this.requiredPairs.length}`;
+      if (ui.timer) {
+        const secs = Math.max(0, Math.ceil(this.levelTimer));
+        ui.timer.textContent = `${secs}s`;
+        ui.timer.style.color = secs <= 10 ? COLORS.DANGER : "";
+      }
       ui.chargeFill.style.width = `${Math.min(100, this.charge)}%`;
       ui.finalScore.textContent = String(this.score);
       ui.finalWave.textContent = String(this.wave);
@@ -917,6 +955,16 @@
       }
 
       if (this.state !== GAME_STATE.PLAYING) return;
+
+      this.levelTimer -= dt;
+      if (this.levelTimer <= 0) {
+        this.levelTimer = 0;
+        this.failureReason = "Time expired before completing objectives!";
+        this.syncUI();
+        this.setState(GAME_STATE.GAME_OVER);
+        return;
+      }
+      this.syncUI();
 
       this.player.update(dt, this.input, this.arena.width);
 

@@ -2,6 +2,7 @@ window.HARPOON_LEVELS = [
   {
     level: 1,
     name: "Trench Outpost",
+    timeLimit: 45,
     targetSpeed: 55,
     spawnInterval: 1.5,
     hazardInterval: 5.0,
@@ -20,6 +21,7 @@ window.HARPOON_LEVELS = [
   {
     level: 2,
     name: "Cross-Current Relay",
+    timeLimit: 40,
     targetSpeed: 68,
     spawnInterval: 1.25,
     hazardInterval: 4.2,
@@ -39,6 +41,7 @@ window.HARPOON_LEVELS = [
   {
     level: 3,
     name: "Dual Spotlight Gauntlet",
+    timeLimit: 45,
     targetSpeed: 80,
     spawnInterval: 1.05,
     hazardInterval: 3.4,
@@ -61,6 +64,7 @@ window.HARPOON_LEVELS = [
   {
     level: 4,
     name: "Abyssal Core Finale",
+    timeLimit: 50,
     targetSpeed: 94,
     spawnInterval: 0.85,
     hazardInterval: 2.7,
