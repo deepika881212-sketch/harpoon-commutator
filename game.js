@@ -286,6 +286,98 @@
     }
   }
 
+  class Station {
+    constructor(id, x, y, polarity) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.radius = 22;
+      this.polarity = polarity;
+      this.pulse = 0;
+    }
+
+    update(dt) {
+      this.pulse += dt * 3;
+    }
+
+    draw(ctx, isSelected) {
+      const color = COLORS[this.polarity];
+      ctx.save();
+      ctx.translate(this.x, this.y);
+
+      if (isSelected) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 7 + Math.sin(this.pulse) * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "rgba(8, 20, 36, 0.92)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  class Connection {
+    constructor(stationA, stationB, polarity) {
+      this.a = stationA;
+      this.b = stationB;
+      this.polarity = polarity;
+      this.life = 10;
+      this.maxLife = 10;
+    }
+
+    update(dt) {
+      this.life -= dt;
+    }
+
+    intersectsCircle(cx, cy, r) {
+      const dx = this.b.x - this.a.x;
+      const dy = this.b.y - this.a.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return false;
+      const t = Math.max(0, Math.min(1, ((cx - this.a.x) * dx + (cy - this.a.y) * dy) / lenSq));
+      const projX = this.a.x + t * dx;
+      const projY = this.a.y + t * dy;
+      return Math.hypot(cx - projX, cy - projY) <= r + 6;
+    }
+
+    draw(ctx) {
+      const alpha = Math.max(0.2, this.life / this.maxLife);
+      const color = COLORS[this.polarity];
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(this.a.x, this.a.y);
+      ctx.lineTo(this.b.x, this.b.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([10, 10]);
+      ctx.beginPath();
+      ctx.moveTo(this.a.x, this.a.y);
+      ctx.lineTo(this.b.x, this.b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
   class Particle {
     constructor(x, y, color) {
       this.x = x;
@@ -330,6 +422,9 @@
       this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
       this.targets = [];
+      this.stations = this.createStations();
+      this.connections = [];
+      this.selectedStation = null;
       this.particles = [];
       this.score = 0;
       this.wave = 1;
@@ -443,6 +538,9 @@
       this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
       this.targets = [];
+      this.stations = this.createStations();
+      this.connections = [];
+      this.selectedStation = null;
       this.particles = [];
       this.score = 0;
       this.wave = 1;
@@ -460,6 +558,15 @@
       ui.pauseScreen.classList.toggle("active", nextState === GAME_STATE.PAUSED);
       ui.gameOverScreen.classList.toggle("active", nextState === GAME_STATE.GAME_OVER);
       ui.victoryScreen.classList.toggle("active", nextState === GAME_STATE.VICTORY);
+    }
+
+    createStations() {
+      const w = this.arena.width;
+      return [
+        new Station("S1", w * 0.2, 240, POLARITY.CYAN),
+        new Station("S2", w * 0.5, 165, POLARITY.AMBER),
+        new Station("S3", w * 0.8, 240, POLARITY.CYAN),
+      ];
     }
 
     triggerSurge() {
@@ -517,10 +624,42 @@
 
       if (this.harpoon) {
         this.harpoon.update(dt, this.player, this.arena.width, this.arena.height);
+
+        if (!this.harpoon.returning) {
+          for (const station of this.stations) {
+            const dist = Math.hypot(this.harpoon.x - station.x, this.harpoon.y - station.y);
+            if (dist <= this.harpoon.radius + station.radius) {
+              this.harpoon.returning = true;
+              if (!this.selectedStation) {
+                this.selectedStation = station;
+              } else if (this.selectedStation === station) {
+                station.polarity = station.polarity === POLARITY.CYAN ? POLARITY.AMBER : POLARITY.CYAN;
+                this.selectedStation = null;
+              } else {
+                this.connections.push(new Connection(this.selectedStation, station, this.harpoon.polarity));
+                this.score += 80;
+                this.charge = Math.min(100, this.charge + 15);
+                this.wave = Math.floor(this.score / 800) + 1;
+                this.spawnBurst(station.x, station.y, COLORS[this.harpoon.polarity], 12);
+                this.selectedStation = null;
+                this.syncUI();
+                if (this.score >= VICTORY_SCORE) {
+                  this.setState(GAME_STATE.VICTORY);
+                }
+              }
+              break;
+            }
+          }
+        }
+
         if (!this.harpoon.active) {
           this.harpoon = null;
         }
       }
+
+      for (const station of this.stations) station.update(dt);
+      for (const conn of this.connections) conn.update(dt);
+      this.connections = this.connections.filter((c) => c.life > 0);
 
       for (const target of this.targets) {
         target.update(dt, this.arena.width);
@@ -539,6 +678,23 @@
             this.syncUI();
             if (this.score >= VICTORY_SCORE) {
               this.setState(GAME_STATE.VICTORY);
+            }
+          }
+        }
+
+        if (target.alive) {
+          for (const conn of this.connections) {
+            if (conn.intersectsCircle(target.x, target.y, target.radius)) {
+              target.alive = false;
+              this.score += 90;
+              this.charge = Math.min(100, this.charge + 12);
+              this.wave = Math.floor(this.score / 800) + 1;
+              this.spawnBurst(target.x, target.y, COLORS[conn.polarity], 10);
+              this.syncUI();
+              if (this.score >= VICTORY_SCORE) {
+                this.setState(GAME_STATE.VICTORY);
+              }
+              break;
             }
           }
         }
@@ -673,6 +829,10 @@
 
       this.renderArena();
 
+      for (const conn of this.connections) conn.draw(ctx);
+      for (const station of this.stations) {
+        station.draw(ctx, station === this.selectedStation);
+      }
       for (const target of this.targets) target.draw(ctx);
       if (this.harpoon) this.harpoon.draw(ctx);
       this.player.draw(ctx);
