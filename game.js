@@ -363,7 +363,7 @@
       return Math.hypot(cx - projX, cy - projY) <= r + 6;
     }
 
-    draw(ctx) {
+    draw(ctx, time = 0) {
       const alpha = Math.max(0.2, this.life / this.maxLife);
       const color = COLORS[this.polarity];
       ctx.save();
@@ -375,9 +375,11 @@
       ctx.lineTo(this.b.x, this.b.y);
       ctx.stroke();
 
+      // Moving energy pulse along the cable
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([10, 10]);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 14]);
+      ctx.lineDashOffset = -time * 90;
       ctx.beginPath();
       ctx.moveTo(this.a.x, this.a.y);
       ctx.lineTo(this.b.x, this.b.y);
@@ -481,6 +483,46 @@
     }
   }
 
+  class SpotlightHazard {
+    constructor(x, boundsWidth) {
+      this.originX = x;
+      this.originY = 16;
+      this.boundsWidth = boundsWidth;
+      this.phase = Math.random() * Math.PI * 2;
+      this.speed = 0.9 + Math.random() * 0.4;
+      this.beamHalfWidth = 38;
+      this.targetX = x;
+      this.cooldown = 0;
+    }
+
+    update(dt) {
+      this.phase += dt * this.speed;
+      this.targetX = this.boundsWidth * 0.5 + Math.sin(this.phase) * (this.boundsWidth * 0.38);
+      if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+    }
+
+    hitsPlayer(player) {
+      if (this.cooldown > 0) return false;
+      return Math.abs(player.x - this.targetX) < this.beamHalfWidth;
+    }
+
+    draw(ctx, floorY) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(this.originX, this.originY, this.targetX, floorY);
+      grad.addColorStop(0, "rgba(251, 113, 133, 0.22)");
+      grad.addColorStop(1, "rgba(251, 113, 133, 0.04)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(this.originX - 8, this.originY);
+      ctx.lineTo(this.originX + 8, this.originY);
+      ctx.lineTo(this.targetX + this.beamHalfWidth, floorY);
+      ctx.lineTo(this.targetX - this.beamHalfWidth, floorY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   class FloatingText {
     constructor(x, y, text, color) {
       this.x = x;
@@ -555,6 +597,9 @@
       this.nodes = this.createNodes();
       this.connections = [];
       this.hazards = [];
+      this.spotlights = [new SpotlightHazard(this.arena.width * 0.5, this.arena.width)];
+      this.requiredPairs = [["S1", "S2"], ["S2", "S3"]];
+      this.completedPairs = new Set();
       this.selectedStation = null;
       this.particles = [];
       this.floatingTexts = [];
@@ -681,6 +726,9 @@
       this.nodes = this.createNodes();
       this.connections = [];
       this.hazards = [];
+      this.spotlights = [new SpotlightHazard(this.arena.width * 0.5, this.arena.width)];
+      this.requiredPairs = [["S1", "S2"], ["S2", "S3"]];
+      this.completedPairs = new Set();
       this.selectedStation = null;
       this.particles = [];
       this.floatingTexts = [];
@@ -804,11 +852,21 @@
                 this.selectedStation = null;
               } else {
                 this.connections.push(new Connection(this.selectedStation, endpoint, this.harpoon.polarity));
-                this.score += 80;
-                this.charge = Math.min(100, this.charge + 15);
+                const pairKey = [this.selectedStation.id, endpoint.id].sort().join("-");
+                const isRequired = this.requiredPairs.some((p) => p.slice().sort().join("-") === pairKey);
+                const bonus = isRequired && !this.completedPairs.has(pairKey) ? 200 : 80;
+                if (isRequired) this.completedPairs.add(pairKey);
+
+                this.score += bonus;
+                this.charge = Math.min(100, this.charge + (isRequired ? 25 : 15));
                 this.wave = Math.floor(this.score / 800) + 1;
                 this.spawnBurst(endpoint.x, endpoint.y, COLORS[this.harpoon.polarity], 12);
-                this.addFloatingText(endpoint.x, endpoint.y - 28, "+80 CABLED!", COLORS[this.harpoon.polarity]);
+                this.addFloatingText(
+                  endpoint.x,
+                  endpoint.y - 28,
+                  isRequired ? `+${bonus} REQUIRED LINK!` : `+${bonus} CABLED!`,
+                  COLORS[this.harpoon.polarity]
+                );
                 this.selectedStation = null;
                 this.syncUI();
                 if (this.score >= VICTORY_SCORE) {
@@ -854,6 +912,20 @@
               this.spawnBurst(hazard.x, hazard.y, COLORS.DANGER, 10);
               this.addFloatingText(hazard.x, hazard.y - 18, "CABLE SEVERED!", COLORS.DANGER);
             }
+          }
+        }
+      }
+      for (const spotlight of this.spotlights) {
+        spotlight.update(dt);
+        if (spotlight.hitsPlayer(this.player)) {
+          spotlight.cooldown = 1.6;
+          this.hull -= 1;
+          this.shakeTime = 0.25;
+          this.spawnBurst(this.player.x, this.player.y, COLORS.DANGER, 10);
+          this.addFloatingText(this.player.x, this.player.y - 28, "SPOTLIGHT HIT!", COLORS.DANGER);
+          this.syncUI();
+          if (this.hull <= 0) {
+            this.setState(GAME_STATE.GAME_OVER);
           }
         }
       }
@@ -1042,7 +1114,8 @@
 
       this.renderArena();
 
-      for (const conn of this.connections) conn.draw(ctx);
+      for (const spotlight of this.spotlights) spotlight.draw(ctx, this.arena.floorY);
+      for (const conn of this.connections) conn.draw(ctx, this.envTime);
       for (const station of this.stations) {
         station.draw(ctx, station === this.selectedStation);
       }
