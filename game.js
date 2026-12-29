@@ -13,6 +13,7 @@
     timer: document.getElementById("timerValue"),
     chargeFill: document.getElementById("chargeFill"),
     startScreen: document.getElementById("startScreen"),
+    settingsScreen: document.getElementById("settingsScreen"),
     pauseScreen: document.getElementById("pauseScreen"),
     gameOverScreen: document.getElementById("gameOverScreen"),
     victoryScreen: document.getElementById("victoryScreen"),
@@ -22,6 +23,12 @@
     victoryScore: document.getElementById("victoryScoreValue"),
     victoryWave: document.getElementById("victoryWaveValue"),
     startBtn: document.getElementById("startBtn"),
+    settingsBtn: document.getElementById("settingsBtn"),
+    settingsBackBtn: document.getElementById("settingsBackBtn"),
+    toggleTouchBtn: document.getElementById("toggleTouchBtn"),
+    toggleShakeBtn: document.getElementById("toggleShakeBtn"),
+    levelBtns: document.querySelectorAll(".btn-level"),
+    touchControls: document.querySelector(".touch-controls"),
     resumeBtn: document.getElementById("resumeBtn"),
     restartPauseBtn: document.getElementById("restartPauseBtn"),
     restartBtn: document.getElementById("restartBtn"),
@@ -51,6 +58,7 @@
 
   const GAME_STATE = {
     MENU: "MENU",
+    SETTINGS: "SETTINGS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     GAME_OVER: "GAME_OVER",
@@ -656,7 +664,10 @@
       this.dpr = 1;
       this.input = new InputHandler(canvas);
       this.levels = window.HARPOON_LEVELS || [];
+      this.selectedLevelIndex = 0;
       this.levelIndex = 0;
+      this.shakeEnabled = true;
+      this.touchEnabled = true;
       this.currentLevel = this.levels[0];
       this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
@@ -776,11 +787,35 @@
         }
       };
 
-      ui.startBtn.addEventListener("click", () => this.startNewGame());
+      ui.startBtn.addEventListener("click", () => this.startNewGame(this.selectedLevelIndex));
+      ui.settingsBtn.addEventListener("click", () => this.setState(GAME_STATE.SETTINGS));
+      ui.settingsBackBtn.addEventListener("click", () => this.setState(GAME_STATE.MENU));
+
+      ui.levelBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.level);
+          if (Number.isInteger(idx)) {
+            this.selectedLevelIndex = clamp(idx, 0, Math.max(0, this.levels.length - 1));
+            ui.levelBtns.forEach((b) => b.classList.toggle("active", b === btn));
+          }
+        });
+      });
+
+      ui.toggleTouchBtn.addEventListener("click", () => {
+        this.touchEnabled = !this.touchEnabled;
+        ui.toggleTouchBtn.textContent = this.touchEnabled ? "ON" : "OFF";
+        if (ui.touchControls) ui.touchControls.classList.toggle("hidden", !this.touchEnabled);
+      });
+
+      ui.toggleShakeBtn.addEventListener("click", () => {
+        this.shakeEnabled = !this.shakeEnabled;
+        ui.toggleShakeBtn.textContent = this.shakeEnabled ? "ON" : "OFF";
+      });
+
       ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
-      ui.restartPauseBtn.addEventListener("click", () => this.startNewGame());
+      ui.restartPauseBtn.addEventListener("click", () => this.startNewGame(this.selectedLevelIndex));
       ui.restartBtn.addEventListener("click", () => this.retryLevel());
-      ui.victoryRestartBtn.addEventListener("click", () => this.startNewGame());
+      ui.victoryRestartBtn.addEventListener("click", () => this.startNewGame(0));
       window.addEventListener("resize", () => this.resizeCanvas());
 
       const bindHold = (el, onDown, onUp) => {
@@ -844,7 +879,7 @@
       this.levelTimer = cfg.timeLimit || 45;
     }
 
-    startNewGame() {
+    startNewGame(startIndex = 0) {
       this.player = new Player(this.arena.width, this.arena.height);
       this.particles = [];
       this.floatingTexts = [];
@@ -853,7 +888,7 @@
       this.score = 0;
       this.hull = 3;
       this.charge = 0;
-      this.loadLevel(0);
+      this.loadLevel(startIndex);
       this.setState(GAME_STATE.PLAYING);
       this.syncUI();
     }
@@ -875,6 +910,9 @@
       this.state = nextState;
       this.input.clearAll();
       ui.startScreen.classList.toggle("active", nextState === GAME_STATE.MENU);
+      if (ui.settingsScreen) {
+        ui.settingsScreen.classList.toggle("active", nextState === GAME_STATE.SETTINGS);
+      }
       ui.pauseScreen.classList.toggle("active", nextState === GAME_STATE.PAUSED);
       ui.gameOverScreen.classList.toggle("active", nextState === GAME_STATE.GAME_OVER);
       ui.victoryScreen.classList.toggle("active", nextState === GAME_STATE.VICTORY);
@@ -1309,8 +1347,8 @@
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const shakeX = this.shakeTime > 0 ? (Math.random() - 0.5) * 6 : 0;
-      const shakeY = this.shakeTime > 0 ? (Math.random() - 0.5) * 6 : 0;
+      const shakeX = this.shakeEnabled && this.shakeTime > 0 ? (Math.random() - 0.5) * 6 : 0;
+      const shakeY = this.shakeEnabled && this.shakeTime > 0 ? (Math.random() - 0.5) * 6 : 0;
       ctx.setTransform(scaleX, 0, 0, scaleY, shakeX * scaleX, shakeY * scaleY);
 
       this.renderArena();

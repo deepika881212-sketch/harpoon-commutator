@@ -58,7 +58,34 @@
             <div><strong>Commutator Surge:</strong> Q or SURGE (100% Charge)</div>
             <div><strong>Pause:</strong> P, Esc, or PAUSE</div>
           </div>
-          <button id="startBtn" class="btn btn-primary" type="button">Launch Mission</button>
+          <div class="level-select" role="group" aria-label="Select Level">
+            <button class="btn btn-level active" data-level="0" type="button">Lvl 1</button>
+            <button class="btn btn-level" data-level="1" type="button">Lvl 2</button>
+            <button class="btn btn-level" data-level="2" type="button">Lvl 3</button>
+            <button class="btn btn-level" data-level="3" type="button">Lvl 4</button>
+          </div>
+          <div class="btn-row">
+            <button id="startBtn" class="btn btn-primary" type="button">Launch Mission</button>
+            <button id="settingsBtn" class="btn btn-secondary" type="button">Settings</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="settingsScreen" class="overlay" aria-label="Settings">
+        <div class="panel">
+          <p class="eyebrow">SYSTEM CONFIGURATION</p>
+          <h2>Settings</h2>
+          <div class="settings-list">
+            <div class="setting-row">
+              <span>On-Screen Touch Controls</span>
+              <button id="toggleTouchBtn" class="btn btn-secondary" type="button">ON</button>
+            </div>
+            <div class="setting-row">
+              <span>Screen Shake Effects</span>
+              <button id="toggleShakeBtn" class="btn btn-secondary" type="button">ON</button>
+            </div>
+          </div>
+          <button id="settingsBackBtn" class="btn btn-primary" type="button">Back</button>
         </div>
       </section>
 

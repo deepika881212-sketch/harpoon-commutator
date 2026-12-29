@@ -213,6 +213,50 @@ h1, h2 {
   color: var(--text-main);
 }
 
+.level-select {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.btn-level {
+  padding: 10px 8px;
+  min-height: 44px;
+  font-size: 0.88rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-level.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: var(--text-main);
+  border-color: var(--cyan);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 18px 0 22px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+  font-size: 0.92rem;
+}
+
+.touch-controls.hidden {
+  display: none;
+}
+
 .touch-controls {
   display: flex;
   flex-wrap: wrap;
