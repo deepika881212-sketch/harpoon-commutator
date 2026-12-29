@@ -1,0 +1,467 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const ui = {
+    score: document.getElementById("scoreValue"),
+    wave: document.getElementById("waveValue"),
+    hull: document.getElementById("hullValue"),
+    polarity: document.getElementById("polarityValue"),
+    chargeFill: document.getElementById("chargeFill"),
+    startScreen: document.getElementById("startScreen"),
+    pauseScreen: document.getElementById("pauseScreen"),
+    gameOverScreen: document.getElementById("gameOverScreen"),
+    finalScore: document.getElementById("finalScoreValue"),
+    finalWave: document.getElementById("finalWaveValue"),
+    startBtn: document.getElementById("startBtn"),
+    resumeBtn: document.getElementById("resumeBtn"),
+    restartPauseBtn: document.getElementById("restartPauseBtn"),
+    restartBtn: document.getElementById("restartBtn"),
+  };
+
+  const POLARITY = {
+    CYAN: "CYAN",
+    AMBER: "AMBER",
+  };
+
+  const COLORS = {
+    CYAN: "#38bdf8",
+    AMBER: "#f59e0b",
+    DANGER: "#fb7185",
+  };
+
+  const GAME_STATE = {
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    GAME_OVER: "GAME_OVER",
+  };
+
+  class InputHandler {
+    constructor(targetCanvas) {
+      this.keys = new Set();
+      this.mouse = { x: targetCanvas.width / 2, y: targetCanvas.height / 2 };
+      this.onFire = null;
+      this.onSwitchPolarity = null;
+      this.onSurge = null;
+      this.onTogglePause = null;
+
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+          e.preventDefault();
+        }
+        this.keys.add(e.code);
+
+        if (e.code === "Space" && this.onFire) this.onFire();
+        if (e.code === "KeyE" && this.onSwitchPolarity) this.onSwitchPolarity();
+        if (e.code === "KeyQ" && this.onSurge) this.onSurge();
+        if ((e.code === "KeyP" || e.code === "Escape") && this.onTogglePause) {
+          this.onTogglePause();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        this.keys.delete(e.code);
+      });
+
+      targetCanvas.addEventListener("mousemove", (e) => {
+        const rect = targetCanvas.getBoundingClientRect();
+        const scaleX = targetCanvas.width / rect.width;
+        const scaleY = targetCanvas.height / rect.height;
+        this.mouse.x = (e.clientX - rect.left) * scaleX;
+        this.mouse.y = (e.clientY - rect.top) * scaleY;
+      });
+
+      targetCanvas.addEventListener("mousedown", (e) => {
+        if (e.button === 0 && this.onFire) this.onFire();
+        if (e.button === 2 && this.onSwitchPolarity) this.onSwitchPolarity();
+      });
+
+      targetCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+  }
+
+  class Player {
+    constructor(width, height) {
+      this.width = 46;
+      this.height = 26;
+      this.x = width / 2;
+      this.y = height - 44;
+      this.speed = 360;
+      this.polarity = POLARITY.CYAN;
+      this.angle = -Math.PI / 2;
+    }
+
+    update(dt, input, boundsWidth) {
+      let move = 0;
+      if (input.keys.has("KeyA") || input.keys.has("ArrowLeft")) move -= 1;
+      if (input.keys.has("KeyD") || input.keys.has("ArrowRight")) move += 1;
+
+      this.x += move * this.speed * dt;
+      const half = this.width / 2 + 12;
+      this.x = Math.max(half, Math.min(boundsWidth - half, this.x));
+
+      this.angle = Math.atan2(input.mouse.y - this.y, input.mouse.x - this.x);
+      if (this.angle > -0.15) this.angle = -0.15;
+      if (this.angle < -Math.PI + 0.15) this.angle = -Math.PI + 0.15;
+    }
+
+    togglePolarity() {
+      this.polarity = this.polarity === POLARITY.CYAN ? POLARITY.AMBER : POLARITY.CYAN;
+    }
+
+    draw(ctx) {
+      const color = COLORS[this.polarity];
+      ctx.save();
+      ctx.translate(this.x, this.y);
+
+      // Hull
+      ctx.fillStyle = "#102840";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-this.width / 2, 10);
+      ctx.lineTo(this.width / 2, 10);
+      ctx.lineTo(this.width / 3, -10);
+      ctx.lineTo(-this.width / 3, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Turret barrel
+      ctx.rotate(this.angle);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(28, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  class Harpoon {
+    constructor(x, y, angle, polarity) {
+      this.originX = x;
+      this.originY = y;
+      this.x = x;
+      this.y = y;
+      this.vx = Math.cos(angle) * 760;
+      this.vy = Math.sin(angle) * 760;
+      this.polarity = polarity;
+      this.returning = false;
+      this.active = true;
+      this.radius = 6;
+    }
+
+    update(dt, player, boundsWidth, boundsHeight) {
+      this.originX = player.x;
+      this.originY = player.y;
+
+      if (!this.returning) {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        if (this.x < 0 || this.x > boundsWidth || this.y < 0 || this.y > boundsHeight) {
+          this.returning = true;
+        }
+      } else {
+        const dx = this.originX - this.x;
+        const dy = this.originY - this.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 22) {
+          this.active = false;
+          return;
+        }
+        const returnSpeed = 920;
+        this.x += (dx / dist) * returnSpeed * dt;
+        this.y += (dy / dist) * returnSpeed * dt;
+      }
+    }
+
+    draw(ctx) {
+      const color = COLORS[this.polarity];
+      ctx.save();
+      ctx.strokeStyle = "rgba(226, 242, 255, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(this.originX, this.originY);
+      ctx.lineTo(this.x, this.y);
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  class Target {
+    constructor(width, wave) {
+      this.radius = 18 + Math.random() * 8;
+      this.x = this.radius + Math.random() * (width - this.radius * 2);
+      this.y = -this.radius;
+      this.vy = 55 + wave * 10 + Math.random() * 35;
+      this.vx = (Math.random() - 0.5) * 45;
+      this.polarity = Math.random() < 0.5 ? POLARITY.CYAN : POLARITY.AMBER;
+      this.alive = true;
+    }
+
+    update(dt, boundsWidth) {
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      if (this.x < this.radius || this.x > boundsWidth - this.radius) {
+        this.vx *= -1;
+        this.x = Math.max(this.radius, Math.min(boundsWidth - this.radius, this.x));
+      }
+    }
+
+    draw(ctx) {
+      const color = COLORS[this.polarity];
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 22, 38, 0.85)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  class Particle {
+    constructor(x, y, color) {
+      this.x = x;
+      this.y = y;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 50 + Math.random() * 140;
+      this.vx = Math.cos(angle) * speed;
+      this.vy = Math.sin(angle) * speed;
+      this.life = 0.45 + Math.random() * 0.25;
+      this.maxLife = this.life;
+      this.color = color;
+    }
+
+    update(dt) {
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.life -= dt;
+    }
+
+    draw(ctx) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+      ctx.fillStyle = this.color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  class Game {
+    constructor() {
+      this.state = GAME_STATE.MENU;
+      this.input = new InputHandler(canvas);
+      this.player = new Player(canvas.width, canvas.height);
+      this.harpoon = null;
+      this.targets = [];
+      this.particles = [];
+      this.score = 0;
+      this.wave = 1;
+      this.hull = 3;
+      this.charge = 0;
+      this.spawnTimer = 0;
+      this.lastTime = 0;
+
+      this.bindEvents();
+      this.syncUI();
+      requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    bindEvents() {
+      this.input.onFire = () => {
+        if (this.state !== GAME_STATE.PLAYING) return;
+        if (!this.harpoon) {
+          this.harpoon = new Harpoon(
+            this.player.x,
+            this.player.y,
+            this.player.angle,
+            this.player.polarity
+          );
+        }
+      };
+
+      this.input.onSwitchPolarity = () => {
+        if (this.state !== GAME_STATE.PLAYING) return;
+        this.player.togglePolarity();
+        this.syncUI();
+      };
+
+      this.input.onSurge = () => {
+        if (this.state !== GAME_STATE.PLAYING || this.charge < 100) return;
+        this.triggerSurge();
+      };
+
+      this.input.onTogglePause = () => {
+        if (this.state === GAME_STATE.PLAYING) {
+          this.setState(GAME_STATE.PAUSED);
+        } else if (this.state === GAME_STATE.PAUSED) {
+          this.setState(GAME_STATE.PLAYING);
+        }
+      };
+
+      ui.startBtn.addEventListener("click", () => this.startNewGame());
+      ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
+      ui.restartPauseBtn.addEventListener("click", () => this.startNewGame());
+      ui.restartBtn.addEventListener("click", () => this.startNewGame());
+    }
+
+    startNewGame() {
+      this.player = new Player(canvas.width, canvas.height);
+      this.harpoon = null;
+      this.targets = [];
+      this.particles = [];
+      this.score = 0;
+      this.wave = 1;
+      this.hull = 3;
+      this.charge = 0;
+      this.spawnTimer = 0.6;
+      this.setState(GAME_STATE.PLAYING);
+      this.syncUI();
+    }
+
+    setState(nextState) {
+      this.state = nextState;
+      ui.startScreen.classList.toggle("active", nextState === GAME_STATE.MENU);
+      ui.pauseScreen.classList.toggle("active", nextState === GAME_STATE.PAUSED);
+      ui.gameOverScreen.classList.toggle("active", nextState === GAME_STATE.GAME_OVER);
+    }
+
+    triggerSurge() {
+      this.charge = 0;
+      for (const t of this.targets) {
+        this.score += 150;
+        this.spawnBurst(t.x, t.y, COLORS[t.polarity], 14);
+      }
+      this.targets = [];
+      this.wave = Math.floor(this.score / 800) + 1;
+      this.syncUI();
+    }
+
+    spawnBurst(x, y, color, count = 10) {
+      for (let i = 0; i < count; i += 1) {
+        this.particles.push(new Particle(x, y, color));
+      }
+    }
+
+    syncUI() {
+      ui.score.textContent = String(this.score);
+      ui.wave.textContent = String(this.wave);
+      ui.hull.textContent = String(this.hull);
+      ui.polarity.textContent = this.player.polarity;
+      ui.polarity.className = `hud-value ${
+        this.player.polarity === POLARITY.CYAN ? "polarity-cyan" : "polarity-amber"
+      }`;
+      ui.chargeFill.style.width = `${Math.min(100, this.charge)}%`;
+      ui.finalScore.textContent = String(this.score);
+      ui.finalWave.textContent = String(this.wave);
+    }
+
+    update(dt) {
+      if (this.state !== GAME_STATE.PLAYING) return;
+
+      this.player.update(dt, this.input, canvas.width);
+
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        this.targets.push(new Target(canvas.width, this.wave));
+        this.spawnTimer = Math.max(0.45, 1.5 - this.wave * 0.08);
+      }
+
+      if (this.harpoon) {
+        this.harpoon.update(dt, this.player, canvas.width, canvas.height);
+        if (!this.harpoon.active) {
+          this.harpoon = null;
+        }
+      }
+
+      for (const target of this.targets) {
+        target.update(dt, canvas.width);
+
+        if (this.harpoon && !this.harpoon.returning && target.alive) {
+          const dist = Math.hypot(this.harpoon.x - target.x, this.harpoon.y - target.y);
+          if (dist <= this.harpoon.radius + target.radius) {
+            target.alive = false;
+            this.harpoon.returning = true;
+
+            const matched = this.harpoon.polarity === target.polarity;
+            this.score += matched ? 120 : 40;
+            this.charge = Math.min(100, this.charge + (matched ? 25 : 8));
+            this.wave = Math.floor(this.score / 800) + 1;
+            this.spawnBurst(target.x, target.y, COLORS[target.polarity], matched ? 14 : 6);
+            this.syncUI();
+          }
+        }
+
+        if (target.y - target.radius > canvas.height) {
+          target.alive = false;
+          this.hull -= 1;
+          this.spawnBurst(target.x, canvas.height - 12, COLORS.DANGER, 10);
+          this.syncUI();
+          if (this.hull <= 0) {
+            this.setState(GAME_STATE.GAME_OVER);
+          }
+        }
+      }
+
+      this.targets = this.targets.filter((t) => t.alive);
+      for (const p of this.particles) p.update(dt);
+      this.particles = this.particles.filter((p) => p.life > 0);
+    }
+
+    draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle abyssal grid
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 60) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 60) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      for (const target of this.targets) target.draw(ctx);
+      if (this.harpoon) this.harpoon.draw(ctx);
+      this.player.draw(ctx);
+      for (const p of this.particles) p.draw(ctx);
+    }
+
+    loop(timestamp) {
+      const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000 || 0);
+      this.lastTime = timestamp;
+      this.update(dt);
+      this.draw();
+      requestAnimationFrame((ts) => this.loop(ts));
+    }
+  }
+
+  new Game();
+})();

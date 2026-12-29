@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harpoon Commutator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud" aria-label="Game HUD">
+      <div class="hud-item">
+        <span class="hud-label">SCORE</span>
+        <span id="scoreValue" class="hud-value">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">WAVE</span>
+        <span id="waveValue" class="hud-value">1</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">HULL</span>
+        <span id="hullValue" class="hud-value">3</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">POLARITY</span>
+        <span id="polarityValue" class="hud-value polarity-cyan">CYAN</span>
+      </div>
+      <div class="hud-item hud-charge">
+        <span class="hud-label">COMMUTATOR</span>
+        <div class="charge-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="chargeFill" class="charge-fill"></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+      <section id="startScreen" class="overlay active" aria-labelledby="gameTitle">
+        <div class="panel">
+          <p class="eyebrow">ABYSSAL POLARITY PROTOCOL</p>
+          <h1 id="gameTitle">Harpoon Commutator</h1>
+          <p class="subtitle">
+            Latch onto drifting cores with your harpoon. Match your polarity to commute energy and survive the abyss.
+          </p>
+          <div class="controls-grid">
+            <div><strong>Move:</strong> A / D or Left / Right</div>
+            <div><strong>Aim &amp; Fire:</strong> Mouse + Click (or Space)</div>
+            <div><strong>Switch Polarity:</strong> E or Right-Click</div>
+            <div><strong>Commutator Surge:</strong> Q (when 100% charged)</div>
+            <div><strong>Pause:</strong> P or Esc</div>
+          </div>
+          <button id="startBtn" class="btn btn-primary" type="button">Launch Mission</button>
+        </div>
+      </section>
+
+      <section id="pauseScreen" class="overlay" aria-label="Paused">
+        <div class="panel">
+          <h2>Mission Paused</h2>
+          <p class="subtitle">Systems standing by.</p>
+          <div class="btn-row">
+            <button id="resumeBtn" class="btn btn-primary" type="button">Resume</button>
+            <button id="restartPauseBtn" class="btn btn-secondary" type="button">Restart</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="gameOverScreen" class="overlay" aria-label="Game Over">
+        <div class="panel">
+          <p class="eyebrow">HULL BREACHED</p>
+          <h2>Mission Failed</h2>
+          <p class="final-score">Final Score: <span id="finalScoreValue">0</span></p>
+          <p class="final-wave">Reached Wave: <span id="finalWaveValue">1</span></p>
+          <button id="restartBtn" class="btn btn-primary" type="button">Play Again</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
