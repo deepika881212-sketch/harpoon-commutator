@@ -603,6 +603,35 @@
     }
   }
 
+  class ShockwaveRing {
+    constructor(x, y, color, maxRadius = 60) {
+      this.x = x;
+      this.y = y;
+      this.color = color;
+      this.radius = 10;
+      this.maxRadius = maxRadius;
+      this.life = 0.45;
+      this.maxLife = 0.45;
+    }
+
+    update(dt) {
+      this.life -= dt;
+      const progress = 1 - Math.max(0, this.life / this.maxLife);
+      this.radius = 10 + (this.maxRadius - 10) * progress;
+    }
+
+    draw(ctx) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   class FloatingText {
     constructor(x, y, text, color) {
       this.x = x;
@@ -689,6 +718,7 @@
       this.completedPairs = new Set();
       this.selectedStation = null;
       this.particles = [];
+      this.rings = [];
       this.floatingTexts = [];
       this.shakeTime = 0;
       this.failureReason = "Hull integrity lost.";
@@ -900,6 +930,7 @@
     startNewGame(startIndex = 0) {
       this.player = new Player(this.arena.width, this.arena.height);
       this.particles = [];
+      this.rings = [];
       this.floatingTexts = [];
       this.shakeTime = 0;
       this.failureReason = "Hull integrity lost.";
@@ -914,6 +945,7 @@
     retryLevel() {
       this.player = new Player(this.arena.width, this.arena.height);
       this.particles = [];
+      this.rings = [];
       this.floatingTexts = [];
       this.shakeTime = 0;
       this.failureReason = "Hull integrity lost.";
@@ -971,6 +1003,10 @@
 
     addFloatingText(x, y, text, color) {
       this.floatingTexts.push(new FloatingText(x, y, text, color));
+    }
+
+    addShockwave(x, y, color, maxRadius = 60) {
+      this.rings.push(new ShockwaveRing(x, y, color, maxRadius));
     }
 
     spawnBurst(x, y, color, count = 10) {
@@ -1073,6 +1109,8 @@
       this.targets = this.targets.filter((t) => t.alive);
       for (const p of this.particles) p.update(dt);
       this.particles = this.particles.filter((p) => p.life > 0);
+      for (const r of this.rings) r.update(dt);
+      this.rings = this.rings.filter((r) => r.life > 0);
       for (const ft of this.floatingTexts) ft.update(dt);
       this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
@@ -1104,6 +1142,7 @@
               if (!validation.valid) {
                 this.shakeTime = 0.12;
                 this.spawnBurst(endpoint.x, endpoint.y, COLORS.DANGER, 8);
+                this.addShockwave(endpoint.x, endpoint.y, COLORS.DANGER, 48);
                 this.addFloatingText(endpoint.x, endpoint.y - 28, validation.reason, COLORS.DANGER);
                 this.selectedStation = null;
                 break;
@@ -1116,6 +1155,12 @@
               this.score += bonus;
               this.charge = Math.min(100, this.charge + (validation.isRequired ? 25 : 15));
               this.spawnBurst(endpoint.x, endpoint.y, COLORS[this.harpoon.polarity], 12);
+              this.addShockwave(
+                endpoint.x,
+                endpoint.y,
+                COLORS[this.harpoon.polarity],
+                validation.isRequired ? 85 : 55
+              );
               this.addFloatingText(
                 endpoint.x,
                 endpoint.y - 28,
@@ -1400,6 +1445,7 @@
       if (this.harpoon) this.harpoon.draw(ctx);
       this.player.draw(ctx);
       for (const p of this.particles) p.draw(ctx);
+      for (const r of this.rings) r.draw(ctx);
       for (const ft of this.floatingTexts) ft.draw(ctx);
     }
 
