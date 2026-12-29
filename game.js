@@ -189,6 +189,9 @@
       this.onTogglePause = null;
 
       window.addEventListener("keydown", (e) => {
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+          return;
+        }
         if (PREVENT_SCROLL_KEYS.has(e.code)) {
           e.preventDefault();
         }
@@ -842,23 +845,6 @@
             this.player.polarity
           );
           this.sound.playFire();
-        }
-      };
-      if (this.levelTimer <= 0) {
-        this.levelTimer = 0;
-        this.failureReason = "Time expired before completing objectives!";
-        this.syncUI();
-        this.setState(GAME_STATE.GAME_OVER);
-        return;
-      }
-      this.syncUI();
-        if (!this.harpoon) {
-          this.harpoon = new Harpoon(
-            this.player.x,
-            this.player.y,
-            this.player.angle,
-            this.player.polarity
-          );
         }
       };
 
