@@ -29,6 +29,7 @@
     howToPlayBtn: document.getElementById("howToPlayBtn"),
     howToPlayBackBtn: document.getElementById("howToPlayBackBtn"),
     settingsBtn: document.getElementById("settingsBtn"),
+    pauseSettingsBtn: document.getElementById("pauseSettingsBtn"),
     settingsBackBtn: document.getElementById("settingsBackBtn"),
     toggleTouchBtn: document.getElementById("toggleTouchBtn"),
     toggleShakeBtn: document.getElementById("toggleShakeBtn"),
@@ -761,6 +762,7 @@
   class Game {
     constructor() {
       this.state = GAME_STATE.MENU;
+      this.previousState = GAME_STATE.MENU;
       this.arena = {
         width: LOGICAL_WIDTH,
         height: LOGICAL_HEIGHT,
@@ -907,8 +909,17 @@
       ui.startBtn.addEventListener("click", () => this.startNewGame(this.selectedLevelIndex));
       ui.howToPlayBtn.addEventListener("click", () => this.setState(GAME_STATE.HOW_TO_PLAY));
       ui.howToPlayBackBtn.addEventListener("click", () => this.setState(GAME_STATE.MENU));
-      ui.settingsBtn.addEventListener("click", () => this.setState(GAME_STATE.SETTINGS));
-      ui.settingsBackBtn.addEventListener("click", () => this.setState(GAME_STATE.MENU));
+      ui.settingsBtn.addEventListener("click", () => {
+        this.previousState = GAME_STATE.MENU;
+        this.setState(GAME_STATE.SETTINGS);
+      });
+      if (ui.pauseSettingsBtn) {
+        ui.pauseSettingsBtn.addEventListener("click", () => {
+          this.previousState = GAME_STATE.PAUSED;
+          this.setState(GAME_STATE.SETTINGS);
+        });
+      }
+      ui.settingsBackBtn.addEventListener("click", () => this.setState(this.previousState));
 
       ui.levelBtns.forEach((btn) => {
         btn.addEventListener("click", () => {
