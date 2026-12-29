@@ -17,6 +17,7 @@
     victoryScreen: document.getElementById("victoryScreen"),
     finalScore: document.getElementById("finalScoreValue"),
     finalWave: document.getElementById("finalWaveValue"),
+    failureReason: document.getElementById("failureReason"),
     victoryScore: document.getElementById("victoryScoreValue"),
     victoryWave: document.getElementById("victoryWaveValue"),
     startBtn: document.getElementById("startBtn"),
@@ -630,6 +631,7 @@
       this.particles = [];
       this.floatingTexts = [];
       this.shakeTime = 0;
+      this.failureReason = "Hull integrity lost.";
       this.score = 0;
       this.wave = 1;
       this.hull = 3;
@@ -759,6 +761,7 @@
       this.particles = [];
       this.floatingTexts = [];
       this.shakeTime = 0;
+      this.failureReason = "Hull integrity lost.";
       this.score = 0;
       this.wave = 1;
       this.hull = 3;
@@ -821,7 +824,8 @@
     syncUI() {
       ui.score.textContent = String(this.score);
       ui.wave.textContent = String(this.wave);
-      ui.hull.textContent = String(this.hull);
+      ui.hull.textContent = this.hull === 1 ? "1 (CRITICAL!)" : String(this.hull);
+      ui.hull.style.color = this.hull === 1 ? COLORS.DANGER : "";
       ui.polarity.textContent = this.player.polarity;
       ui.polarity.className = `hud-value ${
         this.player.polarity === POLARITY.CYAN ? "polarity-cyan" : "polarity-amber"
@@ -830,6 +834,7 @@
       ui.chargeFill.style.width = `${Math.min(100, this.charge)}%`;
       ui.finalScore.textContent = String(this.score);
       ui.finalWave.textContent = String(this.wave);
+      if (ui.failureReason) ui.failureReason.textContent = this.failureReason;
       ui.victoryScore.textContent = String(this.score);
       ui.victoryWave.textContent = String(this.wave);
     }
@@ -994,6 +999,8 @@
           this.addFloatingText(this.player.x, this.player.y - 28, "SPOTLIGHT HIT!", COLORS.DANGER);
           this.syncUI();
           if (this.hull <= 0) {
+            this.failureReason = "Caught in sweeping spotlight!";
+            this.syncUI();
             this.setState(GAME_STATE.GAME_OVER);
           }
         }
@@ -1053,6 +1060,8 @@
           this.addFloatingText(target.x, this.arena.floorY - 18, "HULL -1", COLORS.DANGER);
           this.syncUI();
           if (this.hull <= 0) {
+            this.failureReason = "Abyssal floor breached by drifting cores!";
+            this.syncUI();
             this.setState(GAME_STATE.GAME_OVER);
           }
         }
