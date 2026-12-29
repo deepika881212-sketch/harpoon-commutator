@@ -292,6 +292,16 @@
       this.charge = 0;
       this.spawnTimer = 0;
       this.lastTime = 0;
+      this.envTime = 0;
+      this.ambientMotes = Array.from({ length: 36 }, () => ({
+        x: Math.random() * this.arena.width,
+        y: Math.random() * this.arena.height,
+        r: 1 + Math.random() * 2.2,
+        speedY: 8 + Math.random() * 16,
+        drift: (Math.random() - 0.5) * 10,
+        alpha: 0.15 + Math.random() * 0.35,
+        phase: Math.random() * Math.PI * 2,
+      }));
 
       this.resizeCanvas();
       this.bindEvents();
@@ -401,6 +411,16 @@
     }
 
     update(dt) {
+      this.envTime += dt;
+      for (const m of this.ambientMotes) {
+        m.y -= m.speedY * dt;
+        m.x += (m.drift + Math.sin(this.envTime + m.phase) * 6) * dt;
+        if (m.y < -10) {
+          m.y = this.arena.height + 10;
+          m.x = Math.random() * this.arena.width;
+        }
+      }
+
       if (this.state !== GAME_STATE.PLAYING) return;
 
       this.player.update(dt, this.input, this.arena.width);
@@ -457,13 +477,32 @@
 
       // Abyssal gradient backdrop
       const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, "#071424");
-      grad.addColorStop(1, "#030811");
+      grad.addColorStop(0, "#0a1e36");
+      grad.addColorStop(0.55, "#05101e");
+      grad.addColorStop(1, "#02060d");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
 
+      // Volumetric light shafts from the surface
+      ctx.save();
+      for (let i = 0; i < 4; i += 1) {
+        const baseX = 140 + i * 220 + Math.sin(this.envTime * 0.35 + i) * 18;
+        const beamGrad = ctx.createLinearGradient(baseX, 0, baseX + 90, height * 0.85);
+        beamGrad.addColorStop(0, "rgba(56, 189, 248, 0.08)");
+        beamGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(baseX - 45, 0);
+        ctx.lineTo(baseX + 45, 0);
+        ctx.lineTo(baseX + 150, height * 0.85);
+        ctx.lineTo(baseX + 10, height * 0.85);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
       // Subtle arena grid
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.05)";
       ctx.lineWidth = 1;
       for (let x = 0; x <= width; x += 60) {
         ctx.beginPath();
@@ -478,13 +517,57 @@
         ctx.stroke();
       }
 
-      // Arena perimeter frame
+      // Distant abyssal trench silhouette
+      ctx.fillStyle = "rgba(4, 12, 24, 0.85)";
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      ctx.lineTo(0, height - 55);
+      ctx.lineTo(110, height - 78);
+      ctx.lineTo(240, height - 48);
+      ctx.lineTo(390, height - 86);
+      ctx.lineTo(540, height - 52);
+      ctx.lineTo(700, height - 82);
+      ctx.lineTo(840, height - 56);
+      ctx.lineTo(width, height - 70);
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ambient bioluminescent motes
+      for (const m of this.ambientMotes) {
+        ctx.fillStyle = `rgba(125, 211, 252, ${m.alpha})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Arena perimeter frame & corner brackets
       ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
       ctx.lineWidth = 2;
       ctx.strokeRect(padding, padding, width - padding * 2, height - padding * 2);
 
+      const b = 18;
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+      ctx.lineWidth = 2.5;
+      // Top-left, top-right, bottom-left, bottom-right brackets
+      ctx.beginPath();
+      ctx.moveTo(padding, padding + b);
+      ctx.lineTo(padding, padding);
+      ctx.lineTo(padding + b, padding);
+      ctx.moveTo(width - padding - b, padding);
+      ctx.lineTo(width - padding, padding);
+      ctx.lineTo(width - padding, padding + b);
+      ctx.moveTo(padding, height - padding - b);
+      ctx.lineTo(padding, height - padding);
+      ctx.lineTo(padding + b, height - padding);
+      ctx.moveTo(width - padding - b, height - padding);
+      ctx.lineTo(width - padding, height - padding);
+      ctx.lineTo(width - padding, height - padding - b);
+      ctx.stroke();
+
       // Breach / floor line
-      ctx.strokeStyle = "rgba(251, 113, 133, 0.35)";
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.4)";
+      ctx.lineWidth = 1.5;
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
       ctx.moveTo(padding, floorY);
