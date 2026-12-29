@@ -9,6 +9,7 @@
     wave: document.getElementById("waveValue"),
     hull: document.getElementById("hullValue"),
     polarity: document.getElementById("polarityValue"),
+    objectives: document.getElementById("objectivesValue"),
     chargeFill: document.getElementById("chargeFill"),
     startScreen: document.getElementById("startScreen"),
     pauseScreen: document.getElementById("pauseScreen"),
@@ -825,6 +826,7 @@
       ui.polarity.className = `hud-value ${
         this.player.polarity === POLARITY.CYAN ? "polarity-cyan" : "polarity-amber"
       }`;
+      ui.objectives.textContent = `${this.completedPairs.size} / ${this.requiredPairs.length}`;
       ui.chargeFill.style.width = `${Math.min(100, this.charge)}%`;
       ui.finalScore.textContent = String(this.score);
       ui.finalWave.textContent = String(this.wave);
@@ -922,7 +924,6 @@
 
               this.score += bonus;
               this.charge = Math.min(100, this.charge + (validation.isRequired ? 25 : 15));
-              this.wave = Math.floor(this.score / 800) + 1;
               this.spawnBurst(endpoint.x, endpoint.y, COLORS[this.harpoon.polarity], 12);
               this.addFloatingText(
                 endpoint.x,
@@ -931,6 +932,19 @@
                 COLORS[this.harpoon.polarity]
               );
               this.selectedStation = null;
+
+              if (this.completedPairs.size >= this.requiredPairs.length) {
+                this.wave += 1;
+                this.score += 300;
+                this.completedPairs.clear();
+                this.addFloatingText(this.arena.width / 2, this.arena.height / 2 - 40, `WAVE ${this.wave} UNLOCKED!`, "#ffffff");
+                if (this.wave > 3 || this.score >= VICTORY_SCORE) {
+                  this.syncUI();
+                  this.setState(GAME_STATE.VICTORY);
+                  break;
+                }
+              }
+
               this.syncUI();
               if (this.score >= VICTORY_SCORE) {
                 this.setState(GAME_STATE.VICTORY);
