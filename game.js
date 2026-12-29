@@ -21,6 +21,9 @@
     restartBtn: document.getElementById("restartBtn"),
   };
 
+  const LOGICAL_WIDTH = 960;
+  const LOGICAL_HEIGHT = 600;
+
   const POLARITY = {
     CYAN: "CYAN",
     AMBER: "AMBER",
@@ -68,8 +71,8 @@
 
       targetCanvas.addEventListener("mousemove", (e) => {
         const rect = targetCanvas.getBoundingClientRect();
-        const scaleX = targetCanvas.width / rect.width;
-        const scaleY = targetCanvas.height / rect.height;
+        const scaleX = LOGICAL_WIDTH / rect.width;
+        const scaleY = LOGICAL_HEIGHT / rect.height;
         this.mouse.x = (e.clientX - rect.left) * scaleX;
         this.mouse.y = (e.clientY - rect.top) * scaleY;
       });
@@ -271,8 +274,15 @@
   class Game {
     constructor() {
       this.state = GAME_STATE.MENU;
+      this.arena = {
+        width: LOGICAL_WIDTH,
+        height: LOGICAL_HEIGHT,
+        padding: 16,
+        floorY: LOGICAL_HEIGHT - 22,
+      };
+      this.dpr = 1;
       this.input = new InputHandler(canvas);
-      this.player = new Player(canvas.width, canvas.height);
+      this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
       this.targets = [];
       this.particles = [];
@@ -283,9 +293,21 @@
       this.spawnTimer = 0;
       this.lastTime = 0;
 
+      this.resizeCanvas();
       this.bindEvents();
       this.syncUI();
       requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(rect.width * this.dpr));
+      const targetH = Math.max(1, Math.round(rect.height * this.dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
     }
 
     bindEvents() {
@@ -324,10 +346,11 @@
       ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
       ui.restartPauseBtn.addEventListener("click", () => this.startNewGame());
       ui.restartBtn.addEventListener("click", () => this.startNewGame());
+      window.addEventListener("resize", () => this.resizeCanvas());
     }
 
     startNewGame() {
-      this.player = new Player(canvas.width, canvas.height);
+      this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
       this.targets = [];
       this.particles = [];
@@ -380,23 +403,23 @@
     update(dt) {
       if (this.state !== GAME_STATE.PLAYING) return;
 
-      this.player.update(dt, this.input, canvas.width);
+      this.player.update(dt, this.input, this.arena.width);
 
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.targets.push(new Target(canvas.width, this.wave));
+        this.targets.push(new Target(this.arena.width, this.wave));
         this.spawnTimer = Math.max(0.45, 1.5 - this.wave * 0.08);
       }
 
       if (this.harpoon) {
-        this.harpoon.update(dt, this.player, canvas.width, canvas.height);
+        this.harpoon.update(dt, this.player, this.arena.width, this.arena.height);
         if (!this.harpoon.active) {
           this.harpoon = null;
         }
       }
 
       for (const target of this.targets) {
-        target.update(dt, canvas.width);
+        target.update(dt, this.arena.width);
 
         if (this.harpoon && !this.harpoon.returning && target.alive) {
           const dist = Math.hypot(this.harpoon.x - target.x, this.harpoon.y - target.y);
@@ -413,10 +436,10 @@
           }
         }
 
-        if (target.y - target.radius > canvas.height) {
+        if (target.y - target.radius > this.arena.floorY) {
           target.alive = false;
           this.hull -= 1;
-          this.spawnBurst(target.x, canvas.height - 12, COLORS.DANGER, 10);
+          this.spawnBurst(target.x, this.arena.floorY - 6, COLORS.DANGER, 10);
           this.syncUI();
           if (this.hull <= 0) {
             this.setState(GAME_STATE.GAME_OVER);
@@ -429,24 +452,56 @@
       this.particles = this.particles.filter((p) => p.life > 0);
     }
 
-    draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    renderArena() {
+      const { width, height, padding, floorY } = this.arena;
 
-      // Subtle abyssal grid
+      // Abyssal gradient backdrop
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, "#071424");
+      grad.addColorStop(1, "#030811");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle arena grid
       ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
       ctx.lineWidth = 1;
-      for (let x = 0; x < canvas.width; x += 60) {
+      for (let x = 0; x <= width; x += 60) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
+        ctx.lineTo(x, height);
         ctx.stroke();
       }
-      for (let y = 0; y < canvas.height; y += 60) {
+      for (let y = 0; y <= height; y += 60) {
         ctx.beginPath();
         ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
+        ctx.lineTo(width, y);
         ctx.stroke();
       }
+
+      // Arena perimeter frame
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(padding, padding, width - padding * 2, height - padding * 2);
+
+      // Breach / floor line
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.35)";
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(padding, floorY);
+      ctx.lineTo(width - padding, floorY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    render() {
+      const scaleX = canvas.width / this.arena.width;
+      const scaleY = canvas.height / this.arena.height;
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+
+      this.renderArena();
 
       for (const target of this.targets) target.draw(ctx);
       if (this.harpoon) this.harpoon.draw(ctx);
@@ -458,7 +513,7 @@
       const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000 || 0);
       this.lastTime = timestamp;
       this.update(dt);
-      this.draw();
+      this.render();
       requestAnimationFrame((ts) => this.loop(ts));
     }
   }
