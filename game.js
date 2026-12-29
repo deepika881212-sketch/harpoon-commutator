@@ -42,21 +42,32 @@
     GAME_OVER: "GAME_OVER",
   };
 
+  const PREVENT_SCROLL_KEYS = new Set([
+    "Space",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "PageUp",
+    "PageDown",
+  ]);
+
   class InputHandler {
     constructor(targetCanvas) {
       this.keys = new Set();
-      this.mouse = { x: targetCanvas.width / 2, y: targetCanvas.height / 2 };
+      this.mouse = { x: LOGICAL_WIDTH / 2, y: LOGICAL_HEIGHT / 2 };
       this.onFire = null;
       this.onSwitchPolarity = null;
       this.onSurge = null;
       this.onTogglePause = null;
 
       window.addEventListener("keydown", (e) => {
-        if (["ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+        if (PREVENT_SCROLL_KEYS.has(e.code)) {
           e.preventDefault();
         }
         this.keys.add(e.code);
 
+        if (e.repeat) return;
         if (e.code === "Space" && this.onFire) this.onFire();
         if (e.code === "KeyE" && this.onSwitchPolarity) this.onSwitchPolarity();
         if (e.code === "KeyQ" && this.onSurge) this.onSurge();
@@ -67,6 +78,14 @@
 
       window.addEventListener("keyup", (e) => {
         this.keys.delete(e.code);
+      });
+
+      window.addEventListener("blur", () => {
+        this.keys.clear();
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) this.keys.clear();
       });
 
       targetCanvas.addEventListener("mousemove", (e) => {
@@ -84,6 +103,12 @@
 
       targetCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
     }
+
+    getMoveAxis() {
+      const left = this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0;
+      const right = this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0;
+      return right - left;
+    }
   }
 
   class Player {
@@ -98,9 +123,7 @@
     }
 
     update(dt, input, boundsWidth) {
-      let move = 0;
-      if (input.keys.has("KeyA") || input.keys.has("ArrowLeft")) move -= 1;
-      if (input.keys.has("KeyD") || input.keys.has("ArrowRight")) move += 1;
+      const move = input.getMoveAxis();
 
       this.x += move * this.speed * dt;
       const half = this.width / 2 + 12;
