@@ -387,6 +387,100 @@
     }
   }
 
+  class RelayNode {
+    constructor(id, x, y, polarity) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.radius = 14;
+      this.polarity = polarity;
+      this.pulse = 0;
+    }
+
+    update(dt) {
+      this.pulse += dt * 4;
+    }
+
+    draw(ctx, isSelected) {
+      const color = COLORS[this.polarity];
+      ctx.save();
+      ctx.translate(this.x, this.y);
+
+      if (isSelected) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 6 + Math.sin(this.pulse) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "rgba(10, 25, 44, 0.9)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.rect(-this.radius * 0.75, -this.radius * 0.75, this.radius * 1.5, this.radius * 1.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  class CableHazard {
+    constructor(width, wave) {
+      this.radius = 15;
+      const fromLeft = Math.random() < 0.5;
+      this.x = fromLeft ? -this.radius : width + this.radius;
+      this.y = 140 + Math.random() * 210;
+      const speed = 75 + wave * 12 + Math.random() * 30;
+      this.vx = fromLeft ? speed : -speed;
+      this.bobPhase = Math.random() * Math.PI * 2;
+      this.baseY = this.y;
+      this.alive = true;
+    }
+
+    update(dt, boundsWidth) {
+      this.bobPhase += dt * 3;
+      this.x += this.vx * dt;
+      this.y = this.baseY + Math.sin(this.bobPhase) * 18;
+      if (this.x < -this.radius * 2 || this.x > boundsWidth + this.radius * 2) {
+        this.alive = false;
+      }
+    }
+
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.bobPhase * 0.8);
+
+      ctx.fillStyle = "rgba(40, 10, 20, 0.9)";
+      ctx.strokeStyle = COLORS.DANGER;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i / 8) * Math.PI * 2;
+        const r = i % 2 === 0 ? this.radius : this.radius * 0.58;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.DANGER;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   class FloatingText {
     constructor(x, y, text, color) {
       this.x = x;
@@ -458,7 +552,9 @@
       this.harpoon = null;
       this.targets = [];
       this.stations = this.createStations();
+      this.nodes = this.createNodes();
       this.connections = [];
+      this.hazards = [];
       this.selectedStation = null;
       this.particles = [];
       this.floatingTexts = [];
@@ -468,6 +564,7 @@
       this.hull = 3;
       this.charge = 0;
       this.spawnTimer = 0;
+      this.hazardTimer = 3.5;
       this.lastTime = 0;
       this.envTime = 0;
       this.ambientMotes = Array.from({ length: 36 }, () => ({
@@ -581,7 +678,9 @@
       this.harpoon = null;
       this.targets = [];
       this.stations = this.createStations();
+      this.nodes = this.createNodes();
       this.connections = [];
+      this.hazards = [];
       this.selectedStation = null;
       this.particles = [];
       this.floatingTexts = [];
@@ -591,6 +690,7 @@
       this.hull = 3;
       this.charge = 0;
       this.spawnTimer = 0.6;
+      this.hazardTimer = 3.5;
       this.setState(GAME_STATE.PLAYING);
       this.syncUI();
     }
@@ -607,9 +707,17 @@
     createStations() {
       const w = this.arena.width;
       return [
-        new Station("S1", w * 0.2, 240, POLARITY.CYAN),
-        new Station("S2", w * 0.5, 165, POLARITY.AMBER),
-        new Station("S3", w * 0.8, 240, POLARITY.CYAN),
+        new Station("S1", w * 0.16, 250, POLARITY.CYAN),
+        new Station("S2", w * 0.5, 145, POLARITY.AMBER),
+        new Station("S3", w * 0.84, 250, POLARITY.CYAN),
+      ];
+    }
+
+    createNodes() {
+      const w = this.arena.width;
+      return [
+        new RelayNode("N1", w * 0.34, 210, POLARITY.CYAN),
+        new RelayNode("N2", w * 0.66, 210, POLARITY.AMBER),
       ];
     }
 
@@ -672,28 +780,35 @@
         this.spawnTimer = Math.max(0.45, 1.5 - this.wave * 0.08);
       }
 
+      this.hazardTimer -= dt;
+      if (this.hazardTimer <= 0) {
+        this.hazards.push(new CableHazard(this.arena.width, this.wave));
+        this.hazardTimer = Math.max(2.2, 5.2 - this.wave * 0.45);
+      }
+
       if (this.harpoon) {
         this.harpoon.update(dt, this.player, this.arena.width, this.arena.height);
 
         if (!this.harpoon.returning) {
-          for (const station of this.stations) {
-            const dist = Math.hypot(this.harpoon.x - station.x, this.harpoon.y - station.y);
-            if (dist <= this.harpoon.radius + station.radius) {
+          const endpoints = [...this.stations, ...this.nodes];
+          for (const endpoint of endpoints) {
+            const dist = Math.hypot(this.harpoon.x - endpoint.x, this.harpoon.y - endpoint.y);
+            if (dist <= this.harpoon.radius + endpoint.radius) {
               this.harpoon.returning = true;
               if (!this.selectedStation) {
-                this.selectedStation = station;
-                this.addFloatingText(station.x, station.y - 28, "LINK ORIGIN", "#ffffff");
-              } else if (this.selectedStation === station) {
-                station.polarity = station.polarity === POLARITY.CYAN ? POLARITY.AMBER : POLARITY.CYAN;
-                this.addFloatingText(station.x, station.y - 28, station.polarity, COLORS[station.polarity]);
+                this.selectedStation = endpoint;
+                this.addFloatingText(endpoint.x, endpoint.y - 28, "CABLE ORIGIN", "#ffffff");
+              } else if (this.selectedStation === endpoint) {
+                endpoint.polarity = endpoint.polarity === POLARITY.CYAN ? POLARITY.AMBER : POLARITY.CYAN;
+                this.addFloatingText(endpoint.x, endpoint.y - 28, endpoint.polarity, COLORS[endpoint.polarity]);
                 this.selectedStation = null;
               } else {
-                this.connections.push(new Connection(this.selectedStation, station, this.harpoon.polarity));
+                this.connections.push(new Connection(this.selectedStation, endpoint, this.harpoon.polarity));
                 this.score += 80;
                 this.charge = Math.min(100, this.charge + 15);
                 this.wave = Math.floor(this.score / 800) + 1;
-                this.spawnBurst(station.x, station.y, COLORS[this.harpoon.polarity], 12);
-                this.addFloatingText(station.x, station.y - 28, "+80 LINKED!", COLORS[this.harpoon.polarity]);
+                this.spawnBurst(endpoint.x, endpoint.y, COLORS[this.harpoon.polarity], 12);
+                this.addFloatingText(endpoint.x, endpoint.y - 28, "+80 CABLED!", COLORS[this.harpoon.polarity]);
                 this.selectedStation = null;
                 this.syncUI();
                 if (this.score >= VICTORY_SCORE) {
@@ -705,13 +820,44 @@
           }
         }
 
+        if (!this.harpoon.returning) {
+          for (const hazard of this.hazards) {
+            if (!hazard.alive) continue;
+            const dist = Math.hypot(this.harpoon.x - hazard.x, this.harpoon.y - hazard.y);
+            if (dist <= this.harpoon.radius + hazard.radius) {
+              hazard.alive = false;
+              this.harpoon.returning = true;
+              this.score += 100;
+              this.spawnBurst(hazard.x, hazard.y, COLORS.DANGER, 12);
+              this.addFloatingText(hazard.x, hazard.y - 16, "+100 HAZARD!", COLORS.DANGER);
+              this.syncUI();
+              break;
+            }
+          }
+        }
+
         if (!this.harpoon.active) {
           this.harpoon = null;
         }
       }
 
       for (const station of this.stations) station.update(dt);
+      for (const node of this.nodes) node.update(dt);
       for (const conn of this.connections) conn.update(dt);
+      for (const hazard of this.hazards) {
+        hazard.update(dt, this.arena.width);
+        if (hazard.alive) {
+          for (const conn of this.connections) {
+            if (conn.life > 0 && conn.intersectsCircle(hazard.x, hazard.y, hazard.radius)) {
+              conn.life = 0;
+              this.shakeTime = 0.16;
+              this.spawnBurst(hazard.x, hazard.y, COLORS.DANGER, 10);
+              this.addFloatingText(hazard.x, hazard.y - 18, "CABLE SEVERED!", COLORS.DANGER);
+            }
+          }
+        }
+      }
+      this.hazards = this.hazards.filter((h) => h.alive);
       this.connections = this.connections.filter((c) => c.life > 0);
 
       for (const target of this.targets) {
@@ -900,6 +1046,10 @@
       for (const station of this.stations) {
         station.draw(ctx, station === this.selectedStation);
       }
+      for (const node of this.nodes) {
+        node.draw(ctx, node === this.selectedStation);
+      }
+      for (const hazard of this.hazards) hazard.draw(ctx);
       for (const target of this.targets) target.draw(ctx);
       if (this.harpoon) this.harpoon.draw(ctx);
       this.player.draw(ctx);
