@@ -44,8 +44,8 @@ window.HARPOON_LEVELS = [
     hazardInterval: 3.4,
     hazardSpeed: 105,
     spotlights: [
-      { xRatio: 0.3, speed: 1.15 },
-      { xRatio: 0.7, speed: 1.3 },
+      { xRatio: 0.3, speed: 1.15, mode: "sweep" },
+      { xRatio: 0.7, speed: 1.1, mode: "rotate" },
     ],
     stations: [
       { id: "S1", xRatio: 0.16, y: 260, polarity: "AMBER" },
@@ -66,8 +66,8 @@ window.HARPOON_LEVELS = [
     hazardInterval: 2.7,
     hazardSpeed: 120,
     spotlights: [
-      { xRatio: 0.25, speed: 1.35 },
-      { xRatio: 0.75, speed: 1.45 },
+      { xRatio: 0.25, speed: 1.35, mode: "rotate" },
+      { xRatio: 0.75, speed: 1.45, mode: "rotate" },
     ],
     stations: [
       { id: "S1", xRatio: 0.14, y: 245, polarity: "CYAN" },

@@ -511,39 +511,76 @@
   }
 
   class SpotlightHazard {
-    constructor(x, boundsWidth, speed = 0.9) {
+    constructor(x, boundsWidth, speed = 0.9, mode = "sweep") {
       this.originX = x;
-      this.originY = 16;
+      this.originY = mode === "rotate" ? 180 : 16;
       this.boundsWidth = boundsWidth;
+      this.mode = mode;
       this.phase = Math.random() * Math.PI * 2;
       this.speed = speed;
       this.beamHalfWidth = 38;
       this.targetX = x;
+      this.targetY = boundsWidth;
       this.cooldown = 0;
+      this.interferenceCooldown = 0;
     }
 
     update(dt) {
       this.phase += dt * this.speed;
-      this.targetX = this.boundsWidth * 0.5 + Math.sin(this.phase) * (this.boundsWidth * 0.38);
+      if (this.mode === "rotate") {
+        const reach = 340;
+        this.targetX = this.originX + Math.cos(this.phase) * reach;
+        this.targetY = this.originY + Math.sin(this.phase) * reach;
+      } else {
+        this.targetX = this.boundsWidth * 0.5 + Math.sin(this.phase) * (this.boundsWidth * 0.38);
+      }
       if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+      if (this.interferenceCooldown > 0) {
+        this.interferenceCooldown = Math.max(0, this.interferenceCooldown - dt);
+      }
     }
 
     hitsPlayer(player) {
       if (this.cooldown > 0) return false;
+      if (this.mode === "rotate") {
+        const dx = this.targetX - this.originX;
+        const dy = this.targetY - this.originY;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return false;
+        const t = clamp(((player.x - this.originX) * dx + (player.y - this.originY) * dy) / lenSq, 0, 1);
+        const px = this.originX + t * dx;
+        const py = this.originY + t * dy;
+        return Math.hypot(player.x - px, player.y - py) < 28;
+      }
       return Math.abs(player.x - this.targetX) < this.beamHalfWidth;
+    }
+
+    interferesWithCable(conn) {
+      if (this.interferenceCooldown > 0) return false;
+      const midX = (conn.a.x + conn.b.x) * 0.5;
+      const midY = (conn.a.y + conn.b.y) * 0.5;
+      const dx = this.targetX - this.originX;
+      const dy = this.targetY - this.originY;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return false;
+      const t = clamp(((midX - this.originX) * dx + (midY - this.originY) * dy) / lenSq, 0, 1);
+      const px = this.originX + t * dx;
+      const py = this.originY + t * dy;
+      return Math.hypot(midX - px, midY - py) < 30;
     }
 
     draw(ctx, floorY) {
       ctx.save();
-      const grad = ctx.createLinearGradient(this.originX, this.originY, this.targetX, floorY);
-      grad.addColorStop(0, "rgba(251, 113, 133, 0.22)");
+      const endY = this.mode === "rotate" ? this.targetY : floorY;
+      const grad = ctx.createLinearGradient(this.originX, this.originY, this.targetX, endY);
+      grad.addColorStop(0, "rgba(251, 113, 133, 0.24)");
       grad.addColorStop(1, "rgba(251, 113, 133, 0.04)");
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(this.originX - 8, this.originY);
       ctx.lineTo(this.originX + 8, this.originY);
-      ctx.lineTo(this.targetX + this.beamHalfWidth, floorY);
-      ctx.lineTo(this.targetX - this.beamHalfWidth, floorY);
+      ctx.lineTo(this.targetX + this.beamHalfWidth, endY);
+      ctx.lineTo(this.targetX - this.beamHalfWidth, endY);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
@@ -761,7 +798,7 @@
         (n) => new RelayNode(n.id, this.arena.width * n.xRatio, n.y, n.polarity)
       );
       this.spotlights = cfg.spotlights.map(
-        (sp) => new SpotlightHazard(this.arena.width * sp.xRatio, this.arena.width, sp.speed)
+        (sp) => new SpotlightHazard(this.arena.width * sp.xRatio, this.arena.width, sp.speed, sp.mode || "sweep")
       );
       this.requiredPairs = cfg.requiredPairs;
       this.completedPairs = new Set();
@@ -1023,7 +1060,7 @@
         }
       }
 
-      // 3. Spotlights vs Player
+      // 3. Spotlights vs Player and Cable Interference
       for (const spotlight of this.spotlights) {
         if (spotlight.hitsPlayer(this.player)) {
           spotlight.cooldown = 1.6;
@@ -1036,6 +1073,18 @@
             this.failureReason = "Caught in sweeping spotlight!";
             this.syncUI();
             this.setState(GAME_STATE.GAME_OVER);
+          }
+        }
+
+        for (const conn of this.connections) {
+          if (conn.life > 0 && spotlight.interferesWithCable(conn)) {
+            spotlight.interferenceCooldown = 1.0;
+            conn.life = Math.max(0, conn.life - 3.0);
+            const midX = (conn.a.x + conn.b.x) * 0.5;
+            const midY = (conn.a.y + conn.b.y) * 0.5;
+            this.spawnBurst(midX, midY, COLORS.DANGER, 6);
+            this.addFloatingText(midX, midY - 12, "SPOTLIGHT INTERFERENCE!", COLORS.DANGER);
+            break;
           }
         }
       }
