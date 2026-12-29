@@ -1059,6 +1059,9 @@
     setState(nextState) {
       this.state = nextState;
       this.input.clearAll();
+      if (nextState === GAME_STATE.PLAYING && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       ui.startScreen.classList.toggle("active", nextState === GAME_STATE.MENU);
       if (ui.howToPlayScreen) {
         ui.howToPlayScreen.classList.toggle("active", nextState === GAME_STATE.HOW_TO_PLAY);
