@@ -25,7 +25,7 @@
         <span class="hud-label">POLARITY</span>
         <span id="polarityValue" class="hud-value polarity-cyan">CYAN</span>
       </div>
-      <div class="hud-item">
+      <div id="objectivesHudItem" class="hud-item">
         <span class="hud-label">OBJECTIVES</span>
         <span id="objectivesValue" class="hud-value">0 / 2</span>
       </div>
@@ -43,6 +43,7 @@
 
     <main class="stage-wrap">
       <canvas id="gameCanvas" width="960" height="600"></canvas>
+      <div id="tutorialBanner" class="tutorial-banner" role="status" aria-live="polite"></div>
 
       <section id="startScreen" class="overlay active" aria-labelledby="gameTitle">
         <div class="panel">
@@ -66,8 +67,27 @@
           </div>
           <div class="btn-row">
             <button id="startBtn" class="btn btn-primary" type="button">Launch Mission</button>
+            <button id="howToPlayBtn" class="btn btn-secondary" type="button">How to Play</button>
             <button id="settingsBtn" class="btn btn-secondary" type="button">Settings</button>
           </div>
+        </div>
+      </section>
+
+      <section id="howToPlayScreen" class="overlay" aria-label="How to Play">
+        <div class="panel">
+          <p class="eyebrow">MISSION BRIEFING</p>
+          <h2>How to Play</h2>
+          <div class="controls-grid">
+            <div><strong>Move:</strong> A / D, Arrows, or Touch ◀ / ▶</div>
+            <div><strong>Aim &amp; Fire:</strong> Mouse + Click, Space, or FIRE</div>
+            <div><strong>Switch Polarity:</strong> E, Right-Click, or POLARITY</div>
+            <div><strong>Commutator Surge:</strong> Q or SURGE (at 100% Charge)</div>
+            <div><strong>Pause:</strong> P, Esc, or PAUSE</div>
+          </div>
+          <p class="subtitle">
+            <strong>Rules:</strong> Match your harpoon polarity to a station or node to set a cable origin, then hit a matching endpoint to route a cable. Complete all required links before the timer expires while avoiding spotlights and patrolling hazards.
+          </p>
+          <button id="howToPlayBackBtn" class="btn btn-primary" type="button">Back</button>
         </div>
       </section>
 
@@ -83,6 +103,10 @@
             <div class="setting-row">
               <span>Screen Shake Effects</span>
               <button id="toggleShakeBtn" class="btn btn-secondary" type="button">ON</button>
+            </div>
+            <div class="setting-row">
+              <span>Show Objectives in HUD</span>
+              <button id="toggleObjectivesBtn" class="btn btn-secondary" type="button">ON</button>
             </div>
           </div>
           <button id="settingsBackBtn" class="btn btn-primary" type="button">Back</button>

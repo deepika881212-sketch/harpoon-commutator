@@ -10,9 +10,12 @@
     hull: document.getElementById("hullValue"),
     polarity: document.getElementById("polarityValue"),
     objectives: document.getElementById("objectivesValue"),
+    objectivesHudItem: document.getElementById("objectivesHudItem"),
+    tutorialBanner: document.getElementById("tutorialBanner"),
     timer: document.getElementById("timerValue"),
     chargeFill: document.getElementById("chargeFill"),
     startScreen: document.getElementById("startScreen"),
+    howToPlayScreen: document.getElementById("howToPlayScreen"),
     settingsScreen: document.getElementById("settingsScreen"),
     pauseScreen: document.getElementById("pauseScreen"),
     gameOverScreen: document.getElementById("gameOverScreen"),
@@ -23,10 +26,13 @@
     victoryScore: document.getElementById("victoryScoreValue"),
     victoryWave: document.getElementById("victoryWaveValue"),
     startBtn: document.getElementById("startBtn"),
+    howToPlayBtn: document.getElementById("howToPlayBtn"),
+    howToPlayBackBtn: document.getElementById("howToPlayBackBtn"),
     settingsBtn: document.getElementById("settingsBtn"),
     settingsBackBtn: document.getElementById("settingsBackBtn"),
     toggleTouchBtn: document.getElementById("toggleTouchBtn"),
     toggleShakeBtn: document.getElementById("toggleShakeBtn"),
+    toggleObjectivesBtn: document.getElementById("toggleObjectivesBtn"),
     levelBtns: document.querySelectorAll(".btn-level"),
     touchControls: document.querySelector(".touch-controls"),
     resumeBtn: document.getElementById("resumeBtn"),
@@ -58,6 +64,7 @@
 
   const GAME_STATE = {
     MENU: "MENU",
+    HOW_TO_PLAY: "HOW_TO_PLAY",
     SETTINGS: "SETTINGS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
@@ -668,6 +675,7 @@
       this.levelIndex = 0;
       this.shakeEnabled = true;
       this.touchEnabled = true;
+      this.objectivesVisible = true;
       this.currentLevel = this.levels[0];
       this.player = new Player(this.arena.width, this.arena.height);
       this.harpoon = null;
@@ -788,6 +796,8 @@
       };
 
       ui.startBtn.addEventListener("click", () => this.startNewGame(this.selectedLevelIndex));
+      ui.howToPlayBtn.addEventListener("click", () => this.setState(GAME_STATE.HOW_TO_PLAY));
+      ui.howToPlayBackBtn.addEventListener("click", () => this.setState(GAME_STATE.MENU));
       ui.settingsBtn.addEventListener("click", () => this.setState(GAME_STATE.SETTINGS));
       ui.settingsBackBtn.addEventListener("click", () => this.setState(GAME_STATE.MENU));
 
@@ -810,6 +820,14 @@
       ui.toggleShakeBtn.addEventListener("click", () => {
         this.shakeEnabled = !this.shakeEnabled;
         ui.toggleShakeBtn.textContent = this.shakeEnabled ? "ON" : "OFF";
+      });
+
+      ui.toggleObjectivesBtn.addEventListener("click", () => {
+        this.objectivesVisible = !this.objectivesVisible;
+        ui.toggleObjectivesBtn.textContent = this.objectivesVisible ? "ON" : "OFF";
+        if (ui.objectivesHudItem) {
+          ui.objectivesHudItem.classList.toggle("hidden", !this.objectivesVisible);
+        }
       });
 
       ui.resumeBtn.addEventListener("click", () => this.setState(GAME_STATE.PLAYING));
@@ -910,6 +928,9 @@
       this.state = nextState;
       this.input.clearAll();
       ui.startScreen.classList.toggle("active", nextState === GAME_STATE.MENU);
+      if (ui.howToPlayScreen) {
+        ui.howToPlayScreen.classList.toggle("active", nextState === GAME_STATE.HOW_TO_PLAY);
+      }
       if (ui.settingsScreen) {
         ui.settingsScreen.classList.toggle("active", nextState === GAME_STATE.SETTINGS);
       }
@@ -972,6 +993,19 @@
         const secs = Math.max(0, Math.ceil(this.levelTimer));
         ui.timer.textContent = `${secs}s`;
         ui.timer.style.color = secs <= 10 ? COLORS.DANGER : "";
+      }
+      if (ui.tutorialBanner) {
+        const showTut = this.state === GAME_STATE.PLAYING && this.levelIndex === 0;
+        ui.tutorialBanner.classList.toggle("active", showTut);
+        if (showTut) {
+          if (this.completedPairs.size > 0) {
+            ui.tutorialBanner.textContent = "Step 3: Complete the remaining link before time runs out—avoid the spotlight!";
+          } else if (this.selectedStation) {
+            ui.tutorialBanner.textContent = "Step 2: Match polarity (E / Right-Click) and hit the next station to link!";
+          } else {
+            ui.tutorialBanner.textContent = "Step 1: Aim & fire your harpoon at Station S1 or S2 to set a Cable Origin.";
+          }
+        }
       }
       ui.chargeFill.style.width = `${Math.min(100, this.charge)}%`;
       ui.finalScore.textContent = String(this.score);
