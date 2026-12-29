@@ -60,6 +60,24 @@
     return Math.max(min, Math.min(max, value));
   }
 
+  function validateConnection(endpointA, endpointB, harpoonPolarity, existingConnections, requiredPairs) {
+    if (!endpointA || !endpointB || endpointA === endpointB) {
+      return { valid: false, reason: "INVALID ENDPOINTS!" };
+    }
+    if (endpointA.polarity !== harpoonPolarity || endpointB.polarity !== harpoonPolarity) {
+      return { valid: false, reason: "POLARITY MISMATCH!" };
+    }
+    const pairKey = [endpointA.id, endpointB.id].sort().join("-");
+    const duplicate = existingConnections.some(
+      (c) => [c.a.id, c.b.id].sort().join("-") === pairKey
+    );
+    if (duplicate) {
+      return { valid: false, reason: "ALREADY CONNECTED!" };
+    }
+    const isRequired = requiredPairs.some((p) => p.slice().sort().join("-") === pairKey);
+    return { valid: true, pairKey, isRequired };
+  }
+
   const PREVENT_SCROLL_KEYS = new Set([
     "Space",
     "ArrowUp",
@@ -851,20 +869,33 @@
                 this.addFloatingText(endpoint.x, endpoint.y - 28, endpoint.polarity, COLORS[endpoint.polarity]);
                 this.selectedStation = null;
               } else {
+                const validation = validateConnection(
+                  this.selectedStation,
+                  endpoint,
+                  this.harpoon.polarity,
+                  this.connections,
+                  this.requiredPairs
+                );
+                if (!validation.valid) {
+                  this.shakeTime = 0.12;
+                  this.spawnBurst(endpoint.x, endpoint.y, COLORS.DANGER, 8);
+                  this.addFloatingText(endpoint.x, endpoint.y - 28, validation.reason, COLORS.DANGER);
+                  this.selectedStation = null;
+                  break;
+                }
+
                 this.connections.push(new Connection(this.selectedStation, endpoint, this.harpoon.polarity));
-                const pairKey = [this.selectedStation.id, endpoint.id].sort().join("-");
-                const isRequired = this.requiredPairs.some((p) => p.slice().sort().join("-") === pairKey);
-                const bonus = isRequired && !this.completedPairs.has(pairKey) ? 200 : 80;
-                if (isRequired) this.completedPairs.add(pairKey);
+                const bonus = validation.isRequired && !this.completedPairs.has(validation.pairKey) ? 200 : 80;
+                if (validation.isRequired) this.completedPairs.add(validation.pairKey);
 
                 this.score += bonus;
-                this.charge = Math.min(100, this.charge + (isRequired ? 25 : 15));
+                this.charge = Math.min(100, this.charge + (validation.isRequired ? 25 : 15));
                 this.wave = Math.floor(this.score / 800) + 1;
                 this.spawnBurst(endpoint.x, endpoint.y, COLORS[this.harpoon.polarity], 12);
                 this.addFloatingText(
                   endpoint.x,
                   endpoint.y - 28,
-                  isRequired ? `+${bonus} REQUIRED LINK!` : `+${bonus} CABLED!`,
+                  validation.isRequired ? `+${bonus} REQUIRED LINK!` : `+${bonus} CABLED!`,
                   COLORS[this.harpoon.polarity]
                 );
                 this.selectedStation = null;
